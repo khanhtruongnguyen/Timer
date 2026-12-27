@@ -956,6 +956,26 @@ select {
   font-weight: 700;
 }
 
+<<<<<<< HEAD
+=======
+.session-limit-note {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.session-limit-note.warn {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.session-limit-note.critical {
+  color: var(--red);
+  font-weight: 700;
+}
+
+>>>>>>> fc322f0 (Update Timer webapp)
 .timer-controls {
   display: flex;
   align-items: center;
@@ -1735,6 +1755,122 @@ select {
   background: var(--red-soft);
 }
 
+<<<<<<< HEAD
+=======
+/* Loan Section (Vay Xu) */
+.trade-loan-card {
+  margin-top: 20px;
+}
+
+.loan-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.loan-stat {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.loan-stat-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.loan-stat-val {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.loan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.loan-item {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+}
+
+.loan-item.is-paid {
+  opacity: 0.78;
+}
+
+.loan-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.loan-item-title {
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.loan-item-meta {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.loan-item-remaining {
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--red);
+  white-space: nowrap;
+}
+
+.loan-item.is-paid .loan-item-remaining {
+  color: var(--green);
+}
+
+.loan-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  margin-bottom: 5px;
+}
+
+.loan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.loan-presets {
+  margin-top: 8px;
+}
+
+@media (max-width: 720px) {
+  .loan-summary-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+>>>>>>> fc322f0 (Update Timer webapp)
 /* ═══════════════════════════════════════════
    TAB 3: GOALS & DAILY BETS
    ═══════════════════════════════════════════ */

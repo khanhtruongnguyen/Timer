@@ -167,6 +167,11 @@
             Đang cược <strong id="bet-active-amount">0</strong> Xu
           </div>
 
+<<<<<<< HEAD
+=======
+          <div class="session-limit-note hidden" id="session-limit-note"></div>
+
+>>>>>>> fc322f0 (Update Timer webapp)
           <div class="timer-controls">
             <button type="button" id="btn-pause" class="btn btn-secondary timer-ctrl-btn">
               <span id="pause-label">Tạm dừng</span>
@@ -202,6 +207,11 @@
             </div>
           </div>
 
+<<<<<<< HEAD
+=======
+          <div class="session-limit-note hidden" id="break-limit-note"></div>
+
+>>>>>>> fc322f0 (Update Timer webapp)
           <div id="break-actions" class="timer-controls">
             <button type="button" id="btn-skip-break" class="btn btn-primary timer-ctrl-btn">Vào phiên kế tiếp</button>
             <button type="button" id="btn-quit-break" class="btn btn-danger-outline timer-ctrl-btn">Bỏ cuộc</button>
@@ -422,6 +432,37 @@
         <div id="trade-history-list" class="trade-history-list"></div>
       </div>
 
+<<<<<<< HEAD
+=======
+      <!-- Loan Section (Vay Xu) -->
+      <div class="card trade-loan-card" id="trade-loan-card">
+        <div class="card-header">
+          <div>
+            <h2>Vay Xu</h2>
+            <p class="card-desc" style="margin-bottom:0">Tỉ lệ vay 10 trả 15 (+50%), vô thời hạn, hạn mức gốc tối đa 2.500 Xu.</p>
+          </div>
+          <button type="button" id="btn-open-loan-modal" class="btn btn-secondary btn-small">+ Vay Xu</button>
+        </div>
+
+        <div class="loan-summary-grid">
+          <div class="loan-stat">
+            <span class="loan-stat-label">Đang nợ phải trả</span>
+            <span class="loan-stat-val negative" id="loan-total-owed">0 Xu</span>
+          </div>
+          <div class="loan-stat">
+            <span class="loan-stat-label">Hạn mức gốc còn lại</span>
+            <span class="loan-stat-val" id="loan-limit-left">2500 / 2500 Xu</span>
+          </div>
+          <div class="loan-stat">
+            <span class="loan-stat-label">Tổng đã trả</span>
+            <span class="loan-stat-val positive" id="loan-total-paid">0 Xu</span>
+          </div>
+        </div>
+
+        <div id="loan-list" class="loan-list"></div>
+      </div>
+
+>>>>>>> fc322f0 (Update Timer webapp)
       <!-- Create / Edit Trade Item Modal -->
       <div id="trade-modal" class="modal-overlay hidden">
         <div class="modal-content trade-modal-content">
@@ -457,6 +498,71 @@
           </div>
         </div>
       </div>
+<<<<<<< HEAD
+=======
+
+      <!-- Create Loan Modal -->
+      <div id="loan-modal" class="modal-overlay hidden">
+        <div class="modal-content loan-modal-content">
+          <h2>Vay Xu</h2>
+          <p class="modal-desc">Vay 10 trả 15 · Không giới hạn thời gian · Tối đa 2.500 Xu gốc.</p>
+          <div class="form-group">
+            <label for="loan-amount">Số Xu muốn vay</label>
+            <input type="number" id="loan-amount" min="1" max="2500" step="10" value="100">
+            <div class="duration-presets loan-presets" id="loan-presets">
+              <button type="button" class="preset-btn" data-loan="10">10</button>
+              <button type="button" class="preset-btn" data-loan="50">50</button>
+              <button type="button" class="preset-btn" data-loan="100">100</button>
+              <button type="button" class="preset-btn" data-loan="500">500</button>
+              <button type="button" class="preset-btn" data-loan="1000">1000</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="loan-note">Ghi chú (tùy chọn)</label>
+            <input type="text" id="loan-note" placeholder="VD: Vay trước để đổi 1 cây kem">
+          </div>
+          <div class="daily-bet-preview-box">
+            <div class="daily-bet-preview-row">
+              <span>Nhận ngay</span>
+              <span class="positive" id="loan-preview-receive">+100 Xu</span>
+            </div>
+            <div class="daily-bet-preview-row">
+              <span>Tổng phải trả (1.5×)</span>
+              <span class="negative" id="loan-preview-repay">150 Xu</span>
+            </div>
+            <div class="daily-bet-preview-row">
+              <span>Hạn mức gốc còn lại sau vay</span>
+              <span id="loan-preview-left">2400 Xu</span>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="btn-cancel-loan" class="btn btn-secondary">Hủy</button>
+            <button type="button" id="btn-confirm-loan" class="btn btn-primary">Xác nhận vay</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Repay Loan Modal -->
+      <div id="repay-modal" class="modal-overlay hidden">
+        <div class="modal-content repay-modal-content">
+          <h2>Trả nợ</h2>
+          <input type="hidden" id="repay-loan-id" value="">
+          <div class="daily-bet-for-date" id="repay-loan-info">Còn nợ: 0 Xu · Số dư hiện có: 0 Xu</div>
+          <div class="form-group">
+            <label for="repay-amount">Số Xu muốn trả</label>
+            <input type="number" id="repay-amount" min="1" step="1" value="1">
+            <div class="duration-presets loan-presets">
+              <button type="button" class="preset-btn" id="btn-repay-half">Trả 50%</button>
+              <button type="button" class="preset-btn" id="btn-repay-all">Trả hết</button>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="btn-cancel-repay" class="btn btn-secondary">Hủy</button>
+            <button type="button" id="btn-confirm-repay" class="btn btn-primary">Xác nhận trả</button>
+          </div>
+        </div>
+      </div>
+>>>>>>> fc322f0 (Update Timer webapp)
     </section>
 
     <!-- ══════════════════════════════════════ -->

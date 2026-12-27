@@ -681,6 +681,11 @@ const DEFAULT_STATE = {
   tradeItems: [],
   // Trade history: [{id, itemId, name, category, cost, redeemedAt, used, usedAt}]
   tradeHistory: [],
+<<<<<<< HEAD
+=======
+  // Loans (Vay 10 trả 15, vô thời hạn, tối đa 2500 Xu gốc)
+  loans: [],
+>>>>>>> fc322f0 (Update Timer webapp)
 
   // Penalty tickets: [{id, dirtyMins, fineAmount, createdAt, paidAt|null, demoted:bool}]
   penaltyTickets: [],
@@ -812,7 +817,11 @@ const APPEND_ONLY_KEYS = ['sessions', 'intervals', 'achievements', 'penaltyTicke
 const LWW_KEYS = [
   'coins', 'exp', 'totalExp', 'level', 'passiveCoinUpgrades',
   'restPasses', 'activeRestPass', 'contracts', 'dailyBets', 'tasks',
+<<<<<<< HEAD
   'tradeItems', 'tradeHistory',
+=======
+  'tradeItems', 'tradeHistory', 'loans',
+>>>>>>> fc322f0 (Update Timer webapp)
   'activeBlock', 'timerSession', '_pendingReward', 'dailyGoalMins', 'recap',
 ];
 
@@ -2095,6 +2104,11 @@ function updateTimerDisplay() {
   if (pauseLabel) {
     pauseLabel.textContent = s.isPaused ? 'Tiếp tục' : 'Tạm dừng';
   }
+<<<<<<< HEAD
+=======
+
+  updateSessionLimitUI();
+>>>>>>> fc322f0 (Update Timer webapp)
 }
 
 function timerTick() {
@@ -2129,6 +2143,11 @@ function timerTick() {
     return;
   }
 
+<<<<<<< HEAD
+=======
+  if (checkSessionTimeLimit()) return;
+
+>>>>>>> fc322f0 (Update Timer webapp)
   timerRAF = requestAnimationFrame(timerTick);
 }
 
@@ -2148,15 +2167,86 @@ function stopTimerLoop() {
   }
 }
 
+<<<<<<< HEAD
 /** Settle any timer whose countdown naturally reached zero (never auto-fails a session). */
 function settleElapsedTimer() {
   refreshSharedState();
   let s = state.timerSession;
   if (s && !s.isPaused && getRemainingMs() <= 0) {
+=======
+const SESSION_MAX_DURATION_MS = 20 * 60 * 60 * 1000; // Tự động thất bại sau 20 giờ
+
+function getSessionLimitAt(block) {
+  if (!block || !block.startedAt) return null;
+  return block.startedAt + SESSION_MAX_DURATION_MS;
+}
+
+function failExpiredSession() {
+  stopTimerLoop();
+  const betAmount = state.activeBlock ? (state.activeBlock.betAmount || 0) : 0;
+  if (betAmount > 0) {
+    const loss = betAmount * 10;
+    addCoins(-loss, false);
+    SoundEngine.betLose();
+    showToast(`Quá 20 giờ! Buổi học tự động thất bại — mất ${loss} Xu (10× cược).`, 'error');
+  } else {
+    SoundEngine.quitSound();
+    showToast('Quá 20 giờ! Buổi học chưa hoàn thành nên tự động thất bại.', 'error');
+  }
+  state.activeBlock = null;
+  state.timerSession = null;
+  saveState();
+  showStudySetup();
+  renderStats();
+}
+
+function updateSessionLimitUI() {
+  const block = state.activeBlock;
+  const limitAt = block && block.completedMins < block.targetMins ? getSessionLimitAt(block) : null;
+  const remainMs = limitAt ? Math.max(0, limitAt - Date.now()) : 0;
+
+  ['session-limit-note', 'break-limit-note'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!limitAt) {
+      el.classList.add('hidden');
+      el.textContent = '';
+      el.classList.remove('warn', 'critical');
+      return;
+    }
+    el.classList.remove('hidden');
+    el.textContent = `Giới hạn 20 giờ · còn ${formatTime(remainMs)}`;
+    el.classList.toggle('warn', remainMs <= 2 * 60 * 60 * 1000 && remainMs > 30 * 60 * 1000);
+    el.classList.toggle('critical', remainMs <= 30 * 60 * 1000);
+  });
+}
+
+function checkSessionTimeLimit() {
+  refreshSharedState();
+  let s = state.timerSession;
+  const limitAt = getSessionLimitAt(state.activeBlock);
+  if (s && !s.isPaused && getRemainingMs() <= 0 &&
+      (!limitAt || getTimerEndTime(s) <= limitAt)) {
+>>>>>>> fc322f0 (Update Timer webapp)
     onTimerComplete();
     s = state.timerSession;
     if (s?.type === 'break' && getRemainingMs() <= 0) onTimerComplete();
   }
+<<<<<<< HEAD
+=======
+  const block = state.activeBlock;
+  if (!block || block.completedMins >= block.targetMins) return false;
+  const blockLimit = getSessionLimitAt(block);
+  if (!blockLimit) return false;
+  if (Date.now() < blockLimit) return false;
+  failExpiredSession();
+  return true;
+}
+
+/** Settle any timer whose countdown reached zero and enforce the 20-hour session limit. */
+function settleElapsedTimer() {
+  return checkSessionTimeLimit();
+>>>>>>> fc322f0 (Update Timer webapp)
 }
 
 // ═══════════════════════════════════════════
@@ -2167,6 +2257,10 @@ function showStudySetup() {
   document.getElementById('study-setup').classList.remove('hidden');
   document.getElementById('study-active').classList.add('hidden');
   document.getElementById('study-break').classList.add('hidden');
+<<<<<<< HEAD
+=======
+  updateSessionLimitUI();
+>>>>>>> fc322f0 (Update Timer webapp)
 }
 
 function showStudyActive() {
@@ -2228,7 +2322,11 @@ function startMainSession() {
   const firstChunkMins = Math.min(chunkMins, targetMins);
   const durationMs = firstChunkMins * 60 * 1000;
 
+<<<<<<< HEAD
   // Create activeBlock to track the macro-session (no deadline / no auto-fail)
+=======
+  // Create activeBlock to track the macro-session (auto-fails after 20 hours)
+>>>>>>> fc322f0 (Update Timer webapp)
   state.activeBlock = {
     targetMins,
     completedMins: 0,
@@ -2338,6 +2436,14 @@ function onTimerComplete() {
   const s = state.timerSession;
   if (!s || s.isPaused || getRemainingMs() > 0) return;
   const completedAt = getTimerEndTime(s);
+<<<<<<< HEAD
+=======
+  const limitAt = getSessionLimitAt(state.activeBlock);
+  if (limitAt && completedAt > limitAt) {
+    checkSessionTimeLimit();
+    return;
+  }
+>>>>>>> fc322f0 (Update Timer webapp)
   stopTimerLoop();
 
   if (s.type === 'break') {
@@ -2542,10 +2648,18 @@ function startBreakTimerLoop() {
       bRing.style.strokeDasharray = BREAK_CIRCUMFERENCE;
       bRing.style.strokeDashoffset = BREAK_CIRCUMFERENCE * (1 - progress);
     }
+<<<<<<< HEAD
+=======
+    updateSessionLimitUI();
+>>>>>>> fc322f0 (Update Timer webapp)
     if (remaining <= 0) {
       onTimerComplete();
       return;
     }
+<<<<<<< HEAD
+=======
+    if (checkSessionTimeLimit()) return;
+>>>>>>> fc322f0 (Update Timer webapp)
     breakRAF = requestAnimationFrame(tick);
   }
   breakRAF = requestAnimationFrame(tick);
@@ -3631,6 +3745,11 @@ function renderTradeTab() {
       }).join('');
     }
   }
+<<<<<<< HEAD
+=======
+
+  renderLoans();
+>>>>>>> fc322f0 (Update Timer webapp)
 }
 
 function openTradeModal(editId = null) {
@@ -3798,6 +3917,263 @@ function deleteTradeHistoryItem(histId) {
 }
 
 // ═══════════════════════════════════════════
+<<<<<<< HEAD
+=======
+// 9f-2. LOANS / VAY XU (Vay 10 trả 15, vô thời hạn, tối đa 2500 gốc)
+// ═══════════════════════════════════════════
+
+const LOAN_MAX_PRINCIPAL = 2500;
+const LOAN_REPAY_RATE = 1.5;
+
+function getLoanRemainingDue(loan) {
+  return Math.max(0, (loan.totalDue || 0) - (loan.paid || 0));
+}
+
+function getActiveLoanPrincipal() {
+  return (state.loans || [])
+    .filter(l => l.status === 'active')
+    .reduce((sum, l) => {
+      const rem = getLoanRemainingDue(l);
+      if (rem <= 0 || !l.totalDue) return sum;
+      return sum + Math.ceil((l.principal || 0) * (rem / l.totalDue));
+    }, 0);
+}
+
+function getLoanLimitLeft() {
+  return Math.max(0, LOAN_MAX_PRINCIPAL - getActiveLoanPrincipal());
+}
+
+function renderLoans() {
+  const listEl = document.getElementById('loan-list');
+  if (!listEl) return;
+
+  const loans = state.loans || [];
+  const active = loans.filter(l => l.status === 'active');
+  const paid = loans.filter(l => l.status === 'paid');
+
+  const totalOwed = active.reduce((sum, l) => sum + getLoanRemainingDue(l), 0);
+  const totalPaid = loans.reduce((sum, l) => sum + (l.paid || 0), 0);
+  const limitLeft = getLoanLimitLeft();
+
+  const owedEl = document.getElementById('loan-total-owed');
+  const leftEl = document.getElementById('loan-limit-left');
+  const paidEl = document.getElementById('loan-total-paid');
+  const openBtn = document.getElementById('btn-open-loan-modal');
+
+  if (owedEl) owedEl.textContent = `${totalOwed} Xu`;
+  if (leftEl) leftEl.textContent = `${limitLeft} / ${LOAN_MAX_PRINCIPAL} Xu`;
+  if (paidEl) paidEl.textContent = `${totalPaid} Xu`;
+  if (openBtn) {
+    openBtn.disabled = limitLeft <= 0;
+    openBtn.textContent = limitLeft <= 0 ? 'Đã chạm hạn mức' : '+ Vay Xu';
+  }
+
+  if (loans.length === 0) {
+    listEl.innerHTML = '<p class="empty-state">Chưa có khoản vay nào.</p>';
+    return;
+  }
+
+  let html = '';
+
+  if (active.length > 0) {
+    html += '<div class="penalty-section-label">Đang nợ</div>';
+    active.forEach(l => {
+      const rem = getLoanRemainingDue(l);
+      const pct = l.totalDue > 0 ? Math.min(100, ((l.paid || 0) / l.totalDue) * 100) : 0;
+      const dt = new Date(l.createdAt).toLocaleString('vi-VN', {
+        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+      const canQuickPayAll = state.coins >= rem;
+      html += `
+        <div class="loan-item">
+          <div class="loan-item-top">
+            <div>
+              <div class="loan-item-title">Vay ${l.principal} Xu → Trả ${l.totalDue} Xu</div>
+              <div class="loan-item-meta">${l.note ? `${escapeHtml(l.note)} · ` : ''}${dt} · Vô thời hạn</div>
+            </div>
+            <div class="loan-item-remaining">Còn ${rem} Xu</div>
+          </div>
+          <div class="loan-progress-meta">
+            <span>Đã trả ${l.paid || 0} / ${l.totalDue} Xu</span>
+            <span>${Math.round(pct)}%</span>
+          </div>
+          <div class="progress-bar-container">
+            <div class="progress-bar" style="width:${pct}%"></div>
+          </div>
+          <div class="loan-actions">
+            <button type="button" class="btn btn-secondary btn-small" onclick="openRepayModal('${l.id}')">Trả nợ</button>
+            <button type="button" class="btn btn-primary btn-small" ${canQuickPayAll ? '' : 'disabled'} onclick="quickRepayAll('${l.id}')">Trả hết (${rem} Xu)</button>
+          </div>
+        </div>
+      `;
+    });
+  }
+
+  if (paid.length > 0) {
+    html += '<div class="penalty-section-label" style="margin-top:8px">Đã tất toán</div>';
+    paid.slice(0, 20).forEach(l => {
+      const dt = new Date(l.paidAt || l.createdAt).toLocaleString('vi-VN', {
+        day: '2-digit', month: '2-digit', year: 'numeric'
+      });
+      html += `
+        <div class="loan-item is-paid">
+          <div class="loan-item-top" style="margin-bottom:0">
+            <div>
+              <div class="loan-item-title">Vay ${l.principal} Xu · Đã trả ${l.totalDue} Xu</div>
+              <div class="loan-item-meta">${l.note ? `${escapeHtml(l.note)} · ` : ''}Tất toán ${dt}</div>
+            </div>
+            <div class="loan-item-remaining">Hoàn tất</div>
+          </div>
+        </div>
+      `;
+    });
+  }
+
+  listEl.innerHTML = html;
+}
+
+function updateLoanPreview() {
+  const input = document.getElementById('loan-amount');
+  if (!input) return;
+  const amount = Math.max(0, parseInt(input.value, 10) || 0);
+  const repay = Math.ceil(amount * LOAN_REPAY_RATE);
+  const left = Math.max(0, getLoanLimitLeft() - amount);
+  const recEl = document.getElementById('loan-preview-receive');
+  const repEl = document.getElementById('loan-preview-repay');
+  const leftEl = document.getElementById('loan-preview-left');
+  if (recEl) recEl.textContent = `+${amount} Xu`;
+  if (repEl) repEl.textContent = `${repay} Xu`;
+  if (leftEl) {
+    leftEl.textContent = `${left} Xu`;
+    leftEl.className = amount > getLoanLimitLeft() ? 'negative' : '';
+  }
+}
+
+function openLoanModal() {
+  const limitLeft = getLoanLimitLeft();
+  if (limitLeft <= 0) {
+    showToast(`Đã chạm hạn mức vay tối đa ${LOAN_MAX_PRINCIPAL} Xu gốc.`, 'warning');
+    return;
+  }
+  const input = document.getElementById('loan-amount');
+  const defVal = Math.min(100, limitLeft);
+  input.max = String(limitLeft);
+  input.value = String(defVal);
+  document.getElementById('loan-note').value = '';
+  updateLoanPreview();
+  document.getElementById('loan-modal').classList.remove('hidden');
+  input.focus();
+}
+
+function closeLoanModal() {
+  document.getElementById('loan-modal').classList.add('hidden');
+}
+
+function createLoan() {
+  const amount = parseInt(document.getElementById('loan-amount').value, 10);
+  const note = document.getElementById('loan-note').value.trim();
+  const limitLeft = getLoanLimitLeft();
+
+  if (isNaN(amount) || amount < 1) {
+    showToast('Số Xu vay tối thiểu là 1 Xu.', 'warning');
+    return;
+  }
+  if (amount > limitLeft) {
+    showToast(`Vượt hạn mức vay. Bạn chỉ có thể vay thêm tối đa ${limitLeft} Xu gốc.`, 'error');
+    return;
+  }
+
+  const totalDue = Math.ceil(amount * LOAN_REPAY_RATE);
+  if (!state.loans) state.loans = [];
+  state.loans.unshift({
+    id: `loan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    principal: amount,
+    totalDue,
+    paid: 0,
+    note,
+    createdAt: new Date().toISOString(),
+    paidAt: null,
+    status: 'active',
+  });
+  addCoins(amount, false);
+  saveState();
+  closeLoanModal();
+  renderTradeTab();
+  showToast(`Đã vay ${amount} Xu (tổng phải trả ${totalDue} Xu, vô thời hạn).`, 'info');
+}
+
+function openRepayModal(loanId) {
+  const loan = (state.loans || []).find(l => l.id === loanId && l.status === 'active');
+  if (!loan) return;
+  const rem = getLoanRemainingDue(loan);
+  document.getElementById('repay-loan-id').value = loan.id;
+  document.getElementById('repay-loan-info').textContent =
+    `Còn nợ: ${rem} Xu · Số dư hiện có: ${state.coins} Xu`;
+  const maxCanPay = Math.max(0, Math.min(rem, state.coins));
+  const inp = document.getElementById('repay-amount');
+  inp.max = String(rem);
+  inp.value = String(maxCanPay > 0 ? maxCanPay : rem);
+  document.getElementById('repay-modal').classList.remove('hidden');
+  inp.focus();
+}
+
+function closeRepayModal() {
+  document.getElementById('repay-modal').classList.add('hidden');
+}
+
+function executeRepay(loanId, amount) {
+  const loan = (state.loans || []).find(l => l.id === loanId && l.status === 'active');
+  if (!loan) return;
+  const rem = getLoanRemainingDue(loan);
+  if (isNaN(amount) || amount < 1) {
+    showToast('Số Xu trả tối thiểu là 1 Xu.', 'warning');
+    return;
+  }
+  if (amount > rem) amount = rem;
+  if (state.coins < amount) {
+    showToast(`Không đủ Xu. Bạn đang có ${state.coins} Xu, cần ${amount} Xu để trả.`, 'error');
+    return;
+  }
+  addCoins(-amount, false);
+  loan.paid = (loan.paid || 0) + amount;
+  if (loan.paid >= loan.totalDue) {
+    loan.paid = loan.totalDue;
+    loan.status = 'paid';
+    loan.paidAt = new Date().toISOString();
+    SoundEngine.taskComplete();
+    showToast(`Đã tất toán khoản vay ${loan.principal} Xu (−${amount} Xu).`, 'success');
+  } else {
+    SoundEngine.click();
+    showToast(`Đã trả ${amount} Xu. Còn nợ ${loan.totalDue - loan.paid} Xu.`, 'success');
+  }
+  saveState();
+  closeRepayModal();
+  renderTradeTab();
+}
+
+function confirmRepayFromModal() {
+  const loanId = document.getElementById('repay-loan-id').value;
+  const amount = parseInt(document.getElementById('repay-amount').value, 10);
+  executeRepay(loanId, amount);
+}
+
+function quickRepayAll(loanId) {
+  const loan = (state.loans || []).find(l => l.id === loanId && l.status === 'active');
+  if (!loan) return;
+  const rem = getLoanRemainingDue(loan);
+  if (state.coins < rem) {
+    showToast(`Không đủ Xu để trả hết ${rem} Xu.`, 'error');
+    return;
+  }
+  showConfirm(
+    'Trả hết khoản vay?',
+    `Dùng ${rem} Xu để tất toán khoản vay gốc ${loan.principal} Xu?`,
+    () => executeRepay(loanId, rem)
+  );
+}
+
+// ═══════════════════════════════════════════
+>>>>>>> fc322f0 (Update Timer webapp)
 // 9g. ACHIEVEMENTS / BẰNG KHEN
 // ═══════════════════════════════════════════
 
@@ -5313,6 +5689,40 @@ function init() {
     });
   });
 
+<<<<<<< HEAD
+=======
+  // ── Loan (Vay Xu) ──
+  document.getElementById('btn-open-loan-modal').addEventListener('click', openLoanModal);
+  document.getElementById('btn-cancel-loan').addEventListener('click', closeLoanModal);
+  document.getElementById('btn-confirm-loan').addEventListener('click', createLoan);
+  document.getElementById('loan-amount').addEventListener('input', updateLoanPreview);
+  document.getElementById('loan-modal').addEventListener('click', e => {
+    if (e.target === document.getElementById('loan-modal')) closeLoanModal();
+  });
+  document.querySelectorAll('#loan-presets .preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const val = parseInt(btn.dataset.loan, 10) || 10;
+      document.getElementById('loan-amount').value = String(Math.min(val, getLoanLimitLeft()));
+      updateLoanPreview();
+    });
+  });
+  document.getElementById('btn-cancel-repay').addEventListener('click', closeRepayModal);
+  document.getElementById('btn-confirm-repay').addEventListener('click', confirmRepayFromModal);
+  document.getElementById('repay-modal').addEventListener('click', e => {
+    if (e.target === document.getElementById('repay-modal')) closeRepayModal();
+  });
+  document.getElementById('btn-repay-half').addEventListener('click', () => {
+    const loan = (state.loans || []).find(l => l.id === document.getElementById('repay-loan-id').value);
+    if (!loan) return;
+    document.getElementById('repay-amount').value = String(Math.max(1, Math.ceil(getLoanRemainingDue(loan) / 2)));
+  });
+  document.getElementById('btn-repay-all').addEventListener('click', () => {
+    const loan = (state.loans || []).find(l => l.id === document.getElementById('repay-loan-id').value);
+    if (!loan) return;
+    document.getElementById('repay-amount').value = String(getLoanRemainingDue(loan));
+  });
+
+>>>>>>> fc322f0 (Update Timer webapp)
   // Duration presets — apply to total target time
   document.querySelectorAll('.preset-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -5374,7 +5784,11 @@ function init() {
   } else if (state._pendingReward) {
     handlePendingReward();
   } else if (state.activeBlock && state.activeBlock.completedMins < state.activeBlock.targetMins) {
+<<<<<<< HEAD
     showBreakDone();
+=======
+    if (!checkSessionTimeLimit()) showBreakDone();
+>>>>>>> fc322f0 (Update Timer webapp)
   } else {
     if (state.activeBlock) state.activeBlock = null;
     showStudySetup();
@@ -5394,9 +5808,16 @@ function init() {
     }
   }
 
+<<<<<<< HEAD
   // ── Periodic refresh (natural timer completion, daily bets, tasks) ──
   setInterval(() => {
     settleElapsedTimer();
+=======
+  // ── Periodic refresh (natural timer completion, 20h limit, daily bets, tasks) ──
+  setInterval(() => {
+    settleElapsedTimer();
+    updateSessionLimitUI();
+>>>>>>> fc322f0 (Update Timer webapp)
     UIFx.onSecond();
   }, 1000);
   setInterval(checkDailyBets, 60000);
@@ -5553,6 +5974,11 @@ function init() {
   window.quickAddTradeStarter = quickAddTradeStarter;
   window.toggleTradeHistoryUsed = toggleTradeHistoryUsed;
   window.deleteTradeHistoryItem = deleteTradeHistoryItem;
+<<<<<<< HEAD
+=======
+  window.openRepayModal = openRepayModal;
+  window.quickRepayAll = quickRepayAll;
+>>>>>>> fc322f0 (Update Timer webapp)
 
   // ── Reset Data ──
   document.getElementById('btn-reset-data').addEventListener('click', resetData);
