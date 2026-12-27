@@ -681,11 +681,8 @@ const DEFAULT_STATE = {
   tradeItems: [],
   // Trade history: [{id, itemId, name, category, cost, redeemedAt, used, usedAt}]
   tradeHistory: [],
-<<<<<<< HEAD
-=======
   // Loans (Vay 10 trả 15, vô thời hạn, tối đa 2500 Xu gốc)
   loans: [],
->>>>>>> fc322f0 (Update Timer webapp)
 
   // Penalty tickets: [{id, dirtyMins, fineAmount, createdAt, paidAt|null, demoted:bool}]
   penaltyTickets: [],
@@ -817,11 +814,7 @@ const APPEND_ONLY_KEYS = ['sessions', 'intervals', 'achievements', 'penaltyTicke
 const LWW_KEYS = [
   'coins', 'exp', 'totalExp', 'level', 'passiveCoinUpgrades',
   'restPasses', 'activeRestPass', 'contracts', 'dailyBets', 'tasks',
-<<<<<<< HEAD
-  'tradeItems', 'tradeHistory',
-=======
   'tradeItems', 'tradeHistory', 'loans',
->>>>>>> fc322f0 (Update Timer webapp)
   'activeBlock', 'timerSession', '_pendingReward', 'dailyGoalMins', 'recap',
 ];
 
@@ -2104,11 +2097,8 @@ function updateTimerDisplay() {
   if (pauseLabel) {
     pauseLabel.textContent = s.isPaused ? 'Tiếp tục' : 'Tạm dừng';
   }
-<<<<<<< HEAD
-=======
 
   updateSessionLimitUI();
->>>>>>> fc322f0 (Update Timer webapp)
 }
 
 function timerTick() {
@@ -2143,11 +2133,8 @@ function timerTick() {
     return;
   }
 
-<<<<<<< HEAD
-=======
   if (checkSessionTimeLimit()) return;
 
->>>>>>> fc322f0 (Update Timer webapp)
   timerRAF = requestAnimationFrame(timerTick);
 }
 
@@ -2167,13 +2154,6 @@ function stopTimerLoop() {
   }
 }
 
-<<<<<<< HEAD
-/** Settle any timer whose countdown naturally reached zero (never auto-fails a session). */
-function settleElapsedTimer() {
-  refreshSharedState();
-  let s = state.timerSession;
-  if (s && !s.isPaused && getRemainingMs() <= 0) {
-=======
 const SESSION_MAX_DURATION_MS = 20 * 60 * 60 * 1000; // Tự động thất bại sau 20 giờ
 
 function getSessionLimitAt(block) {
@@ -2227,13 +2207,10 @@ function checkSessionTimeLimit() {
   const limitAt = getSessionLimitAt(state.activeBlock);
   if (s && !s.isPaused && getRemainingMs() <= 0 &&
       (!limitAt || getTimerEndTime(s) <= limitAt)) {
->>>>>>> fc322f0 (Update Timer webapp)
     onTimerComplete();
     s = state.timerSession;
     if (s?.type === 'break' && getRemainingMs() <= 0) onTimerComplete();
   }
-<<<<<<< HEAD
-=======
   const block = state.activeBlock;
   if (!block || block.completedMins >= block.targetMins) return false;
   const blockLimit = getSessionLimitAt(block);
@@ -2246,7 +2223,6 @@ function checkSessionTimeLimit() {
 /** Settle any timer whose countdown reached zero and enforce the 20-hour session limit. */
 function settleElapsedTimer() {
   return checkSessionTimeLimit();
->>>>>>> fc322f0 (Update Timer webapp)
 }
 
 // ═══════════════════════════════════════════
@@ -2257,10 +2233,7 @@ function showStudySetup() {
   document.getElementById('study-setup').classList.remove('hidden');
   document.getElementById('study-active').classList.add('hidden');
   document.getElementById('study-break').classList.add('hidden');
-<<<<<<< HEAD
-=======
   updateSessionLimitUI();
->>>>>>> fc322f0 (Update Timer webapp)
 }
 
 function showStudyActive() {
@@ -2322,11 +2295,7 @@ function startMainSession() {
   const firstChunkMins = Math.min(chunkMins, targetMins);
   const durationMs = firstChunkMins * 60 * 1000;
 
-<<<<<<< HEAD
-  // Create activeBlock to track the macro-session (no deadline / no auto-fail)
-=======
   // Create activeBlock to track the macro-session (auto-fails after 20 hours)
->>>>>>> fc322f0 (Update Timer webapp)
   state.activeBlock = {
     targetMins,
     completedMins: 0,
@@ -2436,14 +2405,11 @@ function onTimerComplete() {
   const s = state.timerSession;
   if (!s || s.isPaused || getRemainingMs() > 0) return;
   const completedAt = getTimerEndTime(s);
-<<<<<<< HEAD
-=======
   const limitAt = getSessionLimitAt(state.activeBlock);
   if (limitAt && completedAt > limitAt) {
     checkSessionTimeLimit();
     return;
   }
->>>>>>> fc322f0 (Update Timer webapp)
   stopTimerLoop();
 
   if (s.type === 'break') {
@@ -2648,18 +2614,12 @@ function startBreakTimerLoop() {
       bRing.style.strokeDasharray = BREAK_CIRCUMFERENCE;
       bRing.style.strokeDashoffset = BREAK_CIRCUMFERENCE * (1 - progress);
     }
-<<<<<<< HEAD
-=======
     updateSessionLimitUI();
->>>>>>> fc322f0 (Update Timer webapp)
     if (remaining <= 0) {
       onTimerComplete();
       return;
     }
-<<<<<<< HEAD
-=======
     if (checkSessionTimeLimit()) return;
->>>>>>> fc322f0 (Update Timer webapp)
     breakRAF = requestAnimationFrame(tick);
   }
   breakRAF = requestAnimationFrame(tick);
@@ -3745,11 +3705,8 @@ function renderTradeTab() {
       }).join('');
     }
   }
-<<<<<<< HEAD
-=======
 
   renderLoans();
->>>>>>> fc322f0 (Update Timer webapp)
 }
 
 function openTradeModal(editId = null) {
@@ -3917,8 +3874,6 @@ function deleteTradeHistoryItem(histId) {
 }
 
 // ═══════════════════════════════════════════
-<<<<<<< HEAD
-=======
 // 9f-2. LOANS / VAY XU (Vay 10 trả 15, vô thời hạn, tối đa 2500 gốc)
 // ═══════════════════════════════════════════
 
@@ -4173,7 +4128,6 @@ function quickRepayAll(loanId) {
 }
 
 // ═══════════════════════════════════════════
->>>>>>> fc322f0 (Update Timer webapp)
 // 9g. ACHIEVEMENTS / BẰNG KHEN
 // ═══════════════════════════════════════════
 
@@ -5689,8 +5643,6 @@ function init() {
     });
   });
 
-<<<<<<< HEAD
-=======
   // ── Loan (Vay Xu) ──
   document.getElementById('btn-open-loan-modal').addEventListener('click', openLoanModal);
   document.getElementById('btn-cancel-loan').addEventListener('click', closeLoanModal);
@@ -5722,7 +5674,6 @@ function init() {
     document.getElementById('repay-amount').value = String(getLoanRemainingDue(loan));
   });
 
->>>>>>> fc322f0 (Update Timer webapp)
   // Duration presets — apply to total target time
   document.querySelectorAll('.preset-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -5784,11 +5735,7 @@ function init() {
   } else if (state._pendingReward) {
     handlePendingReward();
   } else if (state.activeBlock && state.activeBlock.completedMins < state.activeBlock.targetMins) {
-<<<<<<< HEAD
-    showBreakDone();
-=======
     if (!checkSessionTimeLimit()) showBreakDone();
->>>>>>> fc322f0 (Update Timer webapp)
   } else {
     if (state.activeBlock) state.activeBlock = null;
     showStudySetup();
@@ -5808,16 +5755,10 @@ function init() {
     }
   }
 
-<<<<<<< HEAD
-  // ── Periodic refresh (natural timer completion, daily bets, tasks) ──
-  setInterval(() => {
-    settleElapsedTimer();
-=======
   // ── Periodic refresh (natural timer completion, 20h limit, daily bets, tasks) ──
   setInterval(() => {
     settleElapsedTimer();
     updateSessionLimitUI();
->>>>>>> fc322f0 (Update Timer webapp)
     UIFx.onSecond();
   }, 1000);
   setInterval(checkDailyBets, 60000);
@@ -5974,11 +5915,8 @@ function init() {
   window.quickAddTradeStarter = quickAddTradeStarter;
   window.toggleTradeHistoryUsed = toggleTradeHistoryUsed;
   window.deleteTradeHistoryItem = deleteTradeHistoryItem;
-<<<<<<< HEAD
-=======
   window.openRepayModal = openRepayModal;
   window.quickRepayAll = quickRepayAll;
->>>>>>> fc322f0 (Update Timer webapp)
 
   // ── Reset Data ──
   document.getElementById('btn-reset-data').addEventListener('click', resetData);

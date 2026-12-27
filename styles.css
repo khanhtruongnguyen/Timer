@@ -956,8 +956,6 @@ select {
   font-weight: 700;
 }
 
-<<<<<<< HEAD
-=======
 .session-limit-note {
   font-family: var(--font-mono);
   font-size: 0.74rem;
@@ -975,7 +973,6 @@ select {
   font-weight: 700;
 }
 
->>>>>>> fc322f0 (Update Timer webapp)
 .timer-controls {
   display: flex;
   align-items: center;
@@ -1755,8 +1752,6 @@ select {
   background: var(--red-soft);
 }
 
-<<<<<<< HEAD
-=======
 /* Loan Section (Vay Xu) */
 .trade-loan-card {
   margin-top: 20px;
@@ -1870,7 +1865,6 @@ select {
   }
 }
 
->>>>>>> fc322f0 (Update Timer webapp)
 /* ═══════════════════════════════════════════
    TAB 3: GOALS & DAILY BETS
    ═══════════════════════════════════════════ */
