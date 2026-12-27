@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🕰️ Timer</title>
+  <meta name="description" content="Ứng dụng tập trung học tập tối giản với bấm giờ Pomodoro, thống kê và đổi thưởng Xu.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function() {
+      try {
+        var theme = localStorage.getItem('momentum_theme') || 'light';
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <!-- ═══════════ HEADER BAR ═══════════ -->
+  <header id="app-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <h1 class="app-title">🕰️ Timer</h1>
+      </div>
+      <div class="header-stats">
+        <div class="stat-item level-display" id="level-display">
+          <span class="stat-label">Cấp</span>
+          <span class="stat-value" id="player-level">1</span>
+        </div>
+        <div class="stat-item exp-display">
+          <div class="exp-meta">
+            <span class="stat-label" id="exp-label">EXP</span>
+            <span class="exp-text" id="exp-text">0 / 100</span>
+          </div>
+          <div class="exp-bar-container">
+            <div class="exp-bar" id="exp-bar" style="width:0%"></div>
+          </div>
+        </div>
+        <button type="button" class="stat-item coin-display" id="header-coin-btn" title="Mở mục Đổi Xu" onclick="switchTab('trade')">
+          <span class="stat-value" id="player-coins">0</span>
+          <span class="stat-label">Xu</span>
+        </button>
+        <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" title="Chuyển chế độ Sáng / Cam tối" aria-label="Đổi giao diện Sáng / Cam tối">
+          <span class="theme-toggle-text" id="theme-toggle-text">Sáng</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ═══════════ TAB NAVIGATION ═══════════ -->
+  <div class="nav-shell">
+    <nav id="tab-nav" role="tablist">
+      <button class="tab-btn active" data-tab="study" id="tab-btn-study" role="tab">Học tập</button>
+      <button class="tab-btn" data-tab="trade" id="tab-btn-trade" role="tab">Đổi Xu</button>
+      <button class="tab-btn" data-tab="goals" id="tab-btn-goals" role="tab">Mục tiêu</button>
+      <button class="tab-btn" data-tab="tasks" id="tab-btn-tasks" role="tab">Nhiệm vụ</button>
+      <button class="tab-btn" data-tab="achievements" id="tab-btn-achievements" role="tab">Bằng khen</button>
+      <button class="tab-btn" data-tab="settings" id="tab-btn-settings" role="tab">Cài đặt</button>
+    </nav>
+  </div>
+
+  <!-- ═══════════ MAIN CONTENT ═══════════ -->
+  <main id="tab-content">
+
+    <!-- ══════════════════════════════════════ -->
+    <!-- TAB 1 : HỌC TẬP                        -->
+    <!-- ══════════════════════════════════════ -->
+    <section id="tab-study" class="tab-panel active">
+
+      <!-- ── Setup Panel (no active session) ── -->
+      <div id="study-setup">
+        <div class="card session-card" id="session-card">
+          <div class="card-header">
+            <div>
+              <h2>Thiết lập buổi học</h2>
+              <p class="card-desc" style="margin-bottom:0">Chọn tổng thời lượng và độ dài mỗi phiên tập trung.</p>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="session-target-total">Tổng thời gian mục tiêu (phút)</label>
+              <input type="number" id="session-target-total" min="25" max="720" value="360" step="5">
+            </div>
+            <div class="form-group">
+              <label for="session-chunk">Mỗi phiên Pomodoro (phút)</label>
+              <input type="number" id="session-chunk" min="5" value="25" step="5">
+            </div>
+          </div>
+
+          <div class="duration-presets" id="duration-presets">
+            <button type="button" class="preset-btn" data-mins="25">25p</button>
+            <button type="button" class="preset-btn" data-mins="50">50p</button>
+            <button type="button" class="preset-btn" data-mins="90">90p</button>
+            <button type="button" class="preset-btn" data-mins="120">2h</button>
+            <button type="button" class="preset-btn" data-mins="180">3h</button>
+            <button type="button" class="preset-btn" data-mins="240">4h</button>
+            <button type="button" class="preset-btn" data-mins="300">5h</button>
+            <button type="button" class="preset-btn active" data-mins="360">6h</button>
+          </div>
+
+          <div class="session-info-box" id="session-info-box">
+            Bạn sẽ có <strong id="chunk-count">15</strong> phiên × <strong id="chunk-duration-display">25</strong> phút · Nghỉ 5 phút giữa mỗi phiên.
+          </div>
+
+          <!-- Betting -->
+          <div class="betting-section" id="betting-section">
+            <div class="betting-header">
+              <h3>Đặt cược (Tùy chọn)</h3>
+              <span class="max-bet-info" id="max-bet-info">Tối đa: 400 Xu</span>
+            </div>
+            <p class="bet-rules">Hoàn thành buổi: <span class="text-green">+2× cược</span> · Bỏ cuộc: <span class="text-red">−10× cược</span></p>
+            <div class="bet-controls">
+              <label for="bet-amount">Xu đặt cược</label>
+              <input type="number" id="bet-amount" min="0" value="0" step="1">
+            </div>
+          </div>
+
+          <button type="button" id="btn-start-session" class="btn btn-primary btn-large">
+            Bắt đầu buổi học
+          </button>
+        </div>
+      </div>
+
+      <!-- ── Active Timer — Precision Chronometer ── -->
+      <div id="study-active" class="hidden">
+        <div class="card timer-stage">
+          <div id="block-progress" class="block-progress hidden">
+            <div class="block-progress-header">
+              <span class="bp-title" id="block-progress-label">Phiên 1 / 12</span>
+              <span class="bp-meta">
+                <span id="block-progress-time">0 / 360 phút</span>
+                <span class="bp-sep">·</span>
+                <strong id="block-progress-pct">0%</strong>
+              </span>
+            </div>
+            <div class="block-progress-bar-container">
+              <div class="block-progress-bar" id="block-progress-bar"></div>
+            </div>
+            <div class="block-chunk-dots" id="block-chunk-dots"></div>
+          </div>
+
+          <div class="timer-ring-wrapper">
+            <svg class="timer-svg" viewBox="0 0 280 280" id="timer-svg" aria-hidden="true">
+              <circle class="timer-outer-track" cx="140" cy="140" r="132" />
+              <g id="timer-ticks" class="timer-ticks"></g>
+              <circle class="timer-bg-ring" cx="140" cy="140" r="118" />
+              <circle class="timer-progress-ring" id="timer-progress" cx="140" cy="140" r="118" />
+              <circle class="timer-head-dot" id="timer-head-dot" cx="258" cy="140" r="5.5" />
+            </svg>
+            <div class="timer-center">
+              <span class="timer-type" id="timer-type">Phiên 1 / 15</span>
+              <span class="timer-time" id="timer-time">25:00</span>
+              <span class="timer-status" id="timer-status">
+                <span class="status-dot"></span>
+                <span id="timer-status-text">Đang tập trung</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="bet-active-display hidden" id="bet-active-display">
+            Đang cược <strong id="bet-active-amount">0</strong> Xu
+          </div>
+
+          <div class="timer-controls">
+            <button type="button" id="btn-pause" class="btn btn-secondary timer-ctrl-btn">
+              <span id="pause-label">Tạm dừng</span>
+            </button>
+            <button type="button" id="btn-quit" class="btn btn-danger-outline timer-ctrl-btn">
+              Bỏ cuộc
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Break Timer ── -->
+      <div id="study-break" class="hidden">
+        <div class="card timer-stage break-stage">
+          <div class="break-ring-wrapper">
+            <svg class="timer-svg break-svg" viewBox="0 0 220 220" aria-hidden="true">
+              <circle class="timer-bg-ring" cx="110" cy="110" r="96" />
+              <circle class="break-progress-ring" id="break-progress-ring" cx="110" cy="110" r="96" />
+            </svg>
+            <div class="timer-center">
+              <span class="timer-type" id="break-title">Nghỉ ngơi</span>
+              <span class="timer-time break-time" id="break-timer-time">05:00</span>
+              <span class="break-subtitle" id="break-subtitle">Thư giãn mắt và thả lỏng</span>
+            </div>
+          </div>
+
+          <div id="break-block-progress" class="block-progress break-block-progress">
+            <div class="block-progress-header">
+              <span class="bp-title" id="break-block-label">Đã hoàn thành: 0 / 360 phút</span>
+            </div>
+            <div class="block-progress-bar-container">
+              <div class="block-progress-bar" id="break-block-bar"></div>
+            </div>
+          </div>
+
+          <div id="break-actions" class="timer-controls">
+            <button type="button" id="btn-skip-break" class="btn btn-primary timer-ctrl-btn">Vào phiên kế tiếp</button>
+            <button type="button" id="btn-quit-break" class="btn btn-danger-outline timer-ctrl-btn">Bỏ cuộc</button>
+          </div>
+
+          <div id="break-done-actions" class="break-actions-group hidden">
+            <button type="button" id="btn-start-next-chunk" class="btn btn-primary btn-large">
+              Bắt đầu phiên tiếp theo
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Retrospective Modal ── -->
+      <div id="retrospective-modal" class="modal-overlay hidden">
+        <div class="modal-content retro-modal">
+          <p class="modal-eyebrow">Hoàn thành buổi học</p>
+          <h2>Tổng kết phiên</h2>
+          <div class="session-results" id="session-results"></div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="retro-subject">Môn học</label>
+              <input type="text" id="retro-subject" list="subject-options" placeholder="VD: Toán, Lập trình…">
+              <datalist id="subject-options"></datalist>
+            </div>
+            <div class="form-group">
+              <label for="retro-tag">Nhãn (tùy chọn)</label>
+              <input type="text" id="retro-tag" placeholder="VD: ôn thi, chữa bài">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="retro-notes">Ghi chú phiên học</label>
+            <textarea id="retro-notes" rows="3" placeholder="Hôm nay bạn đã học được gì?"></textarea>
+          </div>
+          <button type="button" id="btn-save-retro" class="btn btn-primary btn-large">Lưu và tiếp tục</button>
+        </div>
+      </div>
+
+      <!-- ── Analytics Card ── -->
+      <div class="card analytics-card" id="analytics-card">
+        <div class="analytics-header">
+          <div class="analytics-title-group">
+            <h2>Thống kê</h2>
+            <p class="analytics-subtitle" id="analytics-subtitle">Theo dõi nhịp học tập và sự đều đặn theo thời gian</p>
+          </div>
+          <div class="stat-mode-toggle" role="tablist">
+            <button type="button" class="stat-mode-btn active" id="stat-btn-week" data-mode="week">Tuần</button>
+            <button type="button" class="stat-mode-btn" id="stat-btn-month" data-mode="month">Tháng</button>
+            <button type="button" class="stat-mode-btn" id="stat-btn-quarter" data-mode="quarter">Quý</button>
+            <button type="button" class="stat-mode-btn" id="stat-btn-hour" data-mode="hour">Khung giờ</button>
+          </div>
+        </div>
+
+        <!-- Unified 4-KPI strip -->
+        <div id="analytics-kpis" class="analytics-kpi-grid"></div>
+
+        <!-- Week view -->
+        <div id="stat-view-week">
+          <div class="week-nav-bar">
+            <div class="week-stepper">
+              <button type="button" class="stepper-btn" id="btn-prev-week" title="Tuần trước" aria-label="Tuần trước">‹</button>
+              <select id="stat-week-select" class="compact-select" title="Chọn tuần trong quý"></select>
+              <button type="button" class="stepper-btn" id="btn-next-week" title="Tuần sau" aria-label="Tuần sau">›</button>
+              <button type="button" class="btn btn-ghost btn-small hidden" id="btn-current-week">Tuần này</button>
+            </div>
+            <div class="week-nav-right">
+              <select id="stat-quarter-select" class="compact-select quarter-select" title="Chọn quý">
+                <option value="0">Quý 1 (T1–T3)</option>
+                <option value="1">Quý 2 (T4–T6)</option>
+                <option value="2">Quý 3 (T7–T9)</option>
+                <option value="3" selected>Quý 4 (T10–T12)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="chart-meta-row">
+            <span class="stat-period-label" id="stat-week-label">Tuần này</span>
+            <span id="stat-week-compare"></span>
+          </div>
+
+          <div class="chart-wrapper">
+            <canvas id="weekly-chart" height="230"></canvas>
+          </div>
+        </div>
+
+        <!-- Month view -->
+        <div id="stat-view-month" class="hidden">
+          <div id="stat-month-body"></div>
+        </div>
+
+        <!-- Quarter view -->
+        <div id="stat-view-quarter" class="hidden">
+          <div class="week-nav-bar">
+            <div class="week-stepper">
+              <button type="button" class="stepper-btn" id="btn-prev-qyear" title="Năm trước" aria-label="Năm trước">‹</button>
+              <span class="period-year-pill" id="stat-quarter-year-label">Năm 2026</span>
+              <button type="button" class="stepper-btn" id="btn-next-qyear" title="Năm sau" aria-label="Năm sau">›</button>
+            </div>
+            <span class="stat-period-label" style="margin:0">Chọn một quý để xem chi tiết từng tuần</span>
+          </div>
+          <div class="quarter-grid">
+            <div class="quarter-panel" id="qpanel-1" title="Xem chi tiết các tuần Quý 1">
+              <div class="quarter-panel-header">
+                <span class="quarter-label">Q1</span>
+                <span class="quarter-months">Tháng 1–3</span>
+                <span class="quarter-total" id="q1-total">0h</span>
+              </div>
+              <div class="quarter-chart-wrap">
+                <canvas id="quarter-chart-1" height="120"></canvas>
+              </div>
+            </div>
+            <div class="quarter-panel" id="qpanel-2" title="Xem chi tiết các tuần Quý 2">
+              <div class="quarter-panel-header">
+                <span class="quarter-label">Q2</span>
+                <span class="quarter-months">Tháng 4–6</span>
+                <span class="quarter-total" id="q2-total">0h</span>
+              </div>
+              <div class="quarter-chart-wrap">
+                <canvas id="quarter-chart-2" height="120"></canvas>
+              </div>
+            </div>
+            <div class="quarter-panel" id="qpanel-3" title="Xem chi tiết các tuần Quý 3">
+              <div class="quarter-panel-header">
+                <span class="quarter-label">Q3</span>
+                <span class="quarter-months">Tháng 7–9</span>
+                <span class="quarter-total" id="q3-total">0h</span>
+              </div>
+              <div class="quarter-chart-wrap">
+                <canvas id="quarter-chart-3" height="120"></canvas>
+              </div>
+            </div>
+            <div class="quarter-panel" id="qpanel-4" title="Xem chi tiết các tuần Quý 4">
+              <div class="quarter-panel-header">
+                <span class="quarter-label">Q4</span>
+                <span class="quarter-months">Tháng 10–12</span>
+                <span class="quarter-total" id="q4-total">0h</span>
+              </div>
+              <div class="quarter-chart-wrap">
+                <canvas id="quarter-chart-4" height="120"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hour view -->
+        <div id="stat-view-hour" class="hidden">
+          <div id="stat-hour-body"></div>
+        </div>
+
+        <!-- Monthly recap (auto once/month) -->
+        <div id="monthly-recap" class="hidden"></div>
+
+        <!-- Export footer -->
+        <div class="export-panel">
+          <span class="export-label">Xuất dữ liệu</span>
+          <div class="export-actions">
+            <button type="button" class="btn btn-ghost btn-small" onclick="Export.csv()">CSV</button>
+            <button type="button" class="btn btn-ghost btn-small" onclick="Export.json()">JSON</button>
+            <button type="button" class="btn btn-ghost btn-small" onclick="Export.ics()">ICS</button>
+          </div>
+        </div>
+
+        <!-- Shared floating tooltip for all charts -->
+        <div class="chart-tooltip hidden" id="chart-tooltip"></div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════ -->
+    <!-- TAB 2 : ĐỔI XU (TRADE REWARDS)         -->
+    <!-- ══════════════════════════════════════ -->
+    <section id="tab-trade" class="tab-panel hidden">
+      <div class="card trade-hero">
+        <div class="trade-hero-stats">
+          <div class="trade-balance-block">
+            <span class="trade-kicker">Số dư hiện tại</span>
+            <div class="trade-balance-line">
+              <span class="trade-balance-val" id="trade-balance-value">0</span>
+              <span class="trade-balance-unit">Xu</span>
+            </div>
+          </div>
+          <div class="trade-hero-meta">
+            <div class="trade-meta-item">
+              <span class="trade-meta-val" id="trade-redeemed-count">0</span>
+              <span class="trade-meta-lbl">Lượt đã đổi</span>
+            </div>
+            <div class="trade-meta-item">
+              <span class="trade-meta-val" id="trade-spent-total">0</span>
+              <span class="trade-meta-lbl">Xu đã tiêu</span>
+            </div>
+          </div>
+        </div>
+        <button type="button" id="btn-new-trade-item" class="btn btn-primary">
+          + Tạo mặt hàng
+        </button>
+      </div>
+
+      <div class="trade-toolbar">
+        <div class="trade-filters" id="trade-filters" role="tablist">
+          <button type="button" class="filter-pill active" data-category="all">Tất cả</button>
+          <button type="button" class="filter-pill" data-category="entertainment">Giải trí</button>
+          <button type="button" class="filter-pill" data-category="food">Đồ ăn</button>
+          <button type="button" class="filter-pill" data-category="rest">Nghỉ ngơi</button>
+          <button type="button" class="filter-pill" data-category="shopping">Mua sắm</button>
+          <button type="button" class="filter-pill" data-category="other">Khác</button>
+        </div>
+      </div>
+
+      <div id="trade-items-grid" class="trade-grid"></div>
+
+      <div class="card trade-history-card">
+        <div class="card-header">
+          <div>
+            <h2>Lịch sử đổi thưởng</h2>
+            <p class="card-desc" style="margin-bottom:0">Đánh dấu đã sử dụng sau khi bạn tận hưởng phần thưởng.</p>
+          </div>
+          <span class="trade-unused-badge hidden" id="trade-unused-badge">0 chưa dùng</span>
+        </div>
+        <div id="trade-history-list" class="trade-history-list"></div>
+      </div>
+
+      <!-- Create / Edit Trade Item Modal -->
+      <div id="trade-modal" class="modal-overlay hidden">
+        <div class="modal-content trade-modal-content">
+          <h2 id="trade-modal-title">Tạo mặt hàng mới</h2>
+          <input type="hidden" id="trade-edit-id" value="">
+          <div class="form-group">
+            <label for="trade-item-name">Tên phần thưởng</label>
+            <input type="text" id="trade-item-name" placeholder="VD: 30 phút xem YouTube, 1 cây kem ngoài đời">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="trade-item-cost">Giá đổi (Xu)</label>
+              <input type="number" id="trade-item-cost" min="1" step="1" value="30">
+            </div>
+            <div class="form-group">
+              <label for="trade-item-category">Danh mục</label>
+              <select id="trade-item-category">
+                <option value="entertainment">Giải trí</option>
+                <option value="food">Đồ ăn</option>
+                <option value="rest">Nghỉ ngơi</option>
+                <option value="shopping">Mua sắm</option>
+                <option value="other">Khác</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="trade-item-note">Ghi chú (tùy chọn)</label>
+            <input type="text" id="trade-item-note" placeholder="VD: Chỉ dùng sau khi hoàn thành phiên học">
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="btn-cancel-trade" class="btn btn-secondary">Hủy</button>
+            <button type="button" id="btn-save-trade" class="btn btn-primary">Lưu mặt hàng</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════ -->
+    <!-- TAB 3 : MỤC TIÊU DÀI HẠN               -->
+    <!-- ══════════════════════════════════════ -->
+    <section id="tab-goals" class="tab-panel hidden">
+      <div class="goals-header-bar">
+        <button type="button" id="btn-new-goal" class="btn btn-primary btn-large">+ Tạo mục tiêu mới</button>
+        <button type="button" id="btn-new-daily-bet" class="btn btn-secondary btn-large">+ Phiếu cược ngày</button>
+      </div>
+
+      <div class="card goals-card" id="active-goals-card">
+        <div class="card-header">
+          <h2>Mục tiêu đang thực hiện</h2>
+        </div>
+        <div id="active-contracts" class="contracts-list">
+          <p class="empty-state">Chưa có mục tiêu nào — tạo ngay để cam kết.</p>
+        </div>
+      </div>
+
+      <div class="card goals-card" id="completed-goals-card">
+        <div class="card-header">
+          <h2>Mục tiêu đã hoàn thành</h2>
+        </div>
+        <div id="completed-contracts" class="contracts-list">
+          <p class="empty-state">Chưa có mục tiêu hoàn thành.</p>
+        </div>
+      </div>
+
+      <div class="card goals-card daily-bets-card" id="daily-bets-card">
+        <div class="card-header">
+          <h2>Phiếu cược ngày</h2>
+        </div>
+        <p class="card-desc">Đặt cược rằng bạn sẽ học đủ số giờ hôm nay. Hệ thống tự đối chiếu tổng thời gian học khi sang ngày mới.</p>
+        <div id="daily-bets-list" class="daily-bets-list">
+          <p class="empty-state">Chưa có phiếu cược ngày nào.</p>
+        </div>
+      </div>
+
+      <!-- Goal Creation Modal -->
+      <div id="goal-modal" class="modal-overlay hidden">
+        <div class="modal-content goal-modal">
+          <h2>Tạo mục tiêu mới</h2>
+          <div class="form-group">
+            <label for="goal-name">Tên mục tiêu</label>
+            <input type="text" id="goal-name" placeholder="VD: Hoàn thành khóa học React">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="goal-start">Ngày bắt đầu</label>
+              <input type="date" id="goal-start">
+            </div>
+            <div class="form-group">
+              <label for="goal-end">Ngày kết thúc</label>
+              <input type="date" id="goal-end">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="goal-stake">Tổng Xu đặt cược</label>
+            <input type="number" id="goal-stake" min="1" value="100">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="goal-win-mult">Hệ số thắng (×)</label>
+              <input type="number" id="goal-win-mult" min="1" step="0.5" value="2">
+            </div>
+            <div class="form-group">
+              <label for="goal-loss-mult">Hệ số thua (×)</label>
+              <input type="number" id="goal-loss-mult" min="1" step="0.5" value="3">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="goal-payment-type">Hình thức thanh toán</label>
+            <select id="goal-payment-type">
+              <option value="upfront">Trả trước toàn bộ</option>
+              <option value="daily">Trả góp hàng ngày</option>
+            </select>
+          </div>
+          <div id="daily-info" class="daily-info hidden">
+            <p>Cần check-in mỗi ngày. Bỏ lỡ 1 ngày mục tiêu sẽ thất bại.</p>
+            <p id="daily-stake-preview">Xu mỗi ngày: —</p>
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="btn-cancel-goal" class="btn btn-secondary">Hủy</button>
+            <button type="button" id="btn-create-goal" class="btn btn-primary">Tạo mục tiêu</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Daily Bet Creation Modal -->
+      <div id="daily-bet-modal" class="modal-overlay hidden">
+        <div class="modal-content daily-bet-modal-content">
+          <h2>Phiếu cược ngày</h2>
+          <p class="modal-desc">Hệ thống tự kiểm tra tổng giờ học vào cuối ngày và đưa ra kết quả.</p>
+          <div class="daily-bet-for-date">
+            Cược cho ngày: <strong id="daily-bet-date-display">--/--/----</strong>
+          </div>
+          <div class="form-group">
+            <label for="daily-bet-target-hrs">Mục tiêu học (giờ)</label>
+            <input type="number" id="daily-bet-target-hrs" min="0.5" max="24" step="0.5" value="5">
+            <p class="settings-hint">= <span id="daily-bet-mins-preview">300</span> phút</p>
+          </div>
+          <div class="form-group">
+            <label for="daily-bet-stake">Xu đặt cược</label>
+            <input type="number" id="daily-bet-stake" min="1" value="50">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="daily-bet-win-mult">Hệ số thắng (×)</label>
+              <input type="number" id="daily-bet-win-mult" min="1" step="0.5" value="2">
+            </div>
+            <div class="form-group">
+              <label for="daily-bet-loss-mult">Hệ số thua (×)</label>
+              <input type="number" id="daily-bet-loss-mult" min="1" step="0.5" value="3">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="daily-bet-payment-type">Hình thức thanh toán</label>
+            <select id="daily-bet-payment-type">
+              <option value="upfront">Trả trước (trừ Xu ngay khi tạo)</option>
+              <option value="deferred">Trả sau khi kết thúc ngày</option>
+            </select>
+          </div>
+          <div id="daily-bet-upfront-info" class="daily-info">
+            <p>Sẽ trừ ngay <strong><span id="daily-bet-upfront-amount">50</span> Xu</strong> khi tạo phiếu.</p>
+          </div>
+          <div class="daily-bet-preview-box">
+            <div class="daily-bet-preview-row">
+              <span>Thắng (đủ mục tiêu)</span>
+              <span class="positive" id="daily-bet-win-preview">+100 Xu</span>
+            </div>
+            <div class="daily-bet-preview-row">
+              <span>Thua (không đủ mục tiêu)</span>
+              <span class="negative" id="daily-bet-loss-preview">−150 Xu</span>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="btn-cancel-daily-bet" class="btn btn-secondary">Hủy</button>
+            <button type="button" id="btn-create-daily-bet" class="btn btn-primary">Tạo phiếu cược</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════ -->
+    <!-- TAB 4 : NHIỆM VỤ (TASKS)               -->
+    <!-- ══════════════════════════════════════ -->
+    <section id="tab-tasks" class="tab-panel hidden">
+      <div class="tasks-header-bar">
+        <button type="button" id="btn-new-task" class="btn btn-primary btn-large">+ Tạo nhiệm vụ mới</button>
+      </div>
+
+      <div class="card tasks-main-card" id="tasks-card">
+        <div class="card-header">
+          <h2>Nhiệm vụ</h2>
+        </div>
+        <p class="card-desc">Tạo nhiệm vụ với phần thưởng, mức phạt và đồng hồ đếm ngược. Hoàn thành trước khi hết giờ để nhận thưởng.</p>
+        <div id="tasks-list" class="tasks-list">
+          <p class="empty-state">Chưa có nhiệm vụ nào.</p>
+        </div>
+      </div>
+
+      <!-- Task Creation Modal -->
+      <div id="task-modal" class="modal-overlay hidden">
+        <div class="modal-content task-modal-content">
+          <h2>Tạo nhiệm vụ mới</h2>
+          <p class="modal-desc">Nhiệm vụ sẽ tự động thất bại nếu hết giờ mà chưa hoàn thành.</p>
+          <div class="form-group">
+            <label for="task-title">Tên nhiệm vụ</label>
+            <input type="text" id="task-title" placeholder="VD: Hoàn thành bài tập Toán">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="task-reward">Thưởng nếu xong (Xu)</label>
+              <input type="number" id="task-reward" min="0" value="20">
+            </div>
+            <div class="form-group">
+              <label for="task-penalty">Phạt nếu hết giờ (Xu)</label>
+              <input type="number" id="task-penalty" min="0" value="50">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Thời gian đếm ngược</label>
+            <div class="task-time-inputs">
+              <div class="task-time-field">
+                <input type="number" id="task-hours" min="0" max="23" value="1">
+                <span class="task-time-label">giờ</span>
+              </div>
+              <span class="task-time-sep">:</span>
+              <div class="task-time-field">
+                <input type="number" id="task-minutes" min="0" max="59" value="0">
+                <span class="task-time-label">phút</span>
+              </div>
+            </div>
+          </div>
+          <div class="task-preview-box">
+            <div class="task-preview-row">
+              <span>Hoàn thành trước giờ</span>
+              <span class="positive" id="task-preview-win">+20 Xu</span>
+            </div>
+            <div class="task-preview-row">
+              <span>Hết giờ chưa xong</span>
+              <span class="negative" id="task-preview-loss">−50 Xu</span>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="btn-cancel-task" class="btn btn-secondary">Hủy</button>
+            <button type="button" id="btn-create-task" class="btn btn-primary">Tạo nhiệm vụ</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════ -->
+    <!-- TAB 5 : BẰNG KHEN                      -->
+    <!-- ══════════════════════════════════════ -->
+    <section id="tab-achievements" class="tab-panel hidden">
+      <div class="ach-header-bar">
+        <div class="ach-header-left">
+          <h2 class="ach-headline">Phòng vinh danh</h2>
+          <p class="ach-subtitle">Lưu giữ những cột mốc và thành tích đáng nhớ trong quá trình học tập.</p>
+        </div>
+        <button type="button" id="btn-new-achievement" class="btn btn-primary">+ Tạo bằng khen</button>
+      </div>
+
+      <div id="achievements-gallery" class="achievements-gallery">
+        <div class="ach-empty">
+          <p>Chưa có bằng khen nào. Tạo mới để lưu lại cột mốc của bạn.</p>
+        </div>
+      </div>
+
+      <!-- Creation Modal -->
+      <div id="achievement-modal" class="modal-overlay hidden">
+        <div class="modal-content ach-create-modal">
+          <h2>Tạo bằng khen</h2>
+          <p class="modal-desc">Ghi dấu thành tích của bạn. Huy hiệu sẽ hiển thị theo cấp bậc La Mã (I–VI).</p>
+
+          <div class="ach-cm-body">
+            <div class="form-group">
+              <label for="ach-title">Tên thành tích</label>
+              <input type="text" id="ach-title" placeholder="VD: 100 ngày học liên tiếp" oninput="updateAchPreview()">
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="ach-level">Cấp bằng</label>
+                <select id="ach-level" onchange="updateAchPreview()">
+                  <option value="bronze">I · Đồng</option>
+                  <option value="silver">II · Bạc</option>
+                  <option value="gold" selected>III · Vàng</option>
+                  <option value="platinum">IV · Bạch kim</option>
+                  <option value="legend">V · Huyền thoại</option>
+                  <option value="supreme">VI · Tối thượng</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="ach-category">Danh mục</label>
+                <select id="ach-category" onchange="updateAchPreview()">
+                  <option value="study">Học tập</option>
+                  <option value="streak">Streak</option>
+                  <option value="milestone">Cột mốc</option>
+                  <option value="challenge">Thử thách</option>
+                  <option value="special">Đặc biệt</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="ach-date">Ngày đạt được</label>
+              <input type="date" id="ach-date" onchange="updateAchPreview()">
+            </div>
+            <div class="form-group">
+              <label for="ach-description">Mô tả</label>
+              <textarea id="ach-description" rows="2" placeholder="Ghi lại câu chuyện đằng sau thành tích này..." oninput="updateAchPreview()"></textarea>
+            </div>
+            <div class="form-group">
+              <label>Chỉ số nổi bật (tùy chọn)</label>
+              <div class="ach-stats-inputs">
+                <div class="ach-stat-row">
+                  <input type="text" class="ach-stat-label" placeholder="VD: Tổng giờ học">
+                  <input type="text" class="ach-stat-value" placeholder="VD: 150h">
+                </div>
+                <div class="ach-stat-row">
+                  <input type="text" class="ach-stat-label" placeholder="VD: Ngày streak">
+                  <input type="text" class="ach-stat-value" placeholder="VD: 30">
+                </div>
+                <div class="ach-stat-row">
+                  <input type="text" class="ach-stat-label" placeholder="VD: Nhiệm vụ hoàn thành">
+                  <input type="text" class="ach-stat-value" placeholder="VD: 45">
+                </div>
+              </div>
+            </div>
+            <div class="ach-preview-label">Xem trước</div>
+            <div id="ach-live-preview" class="ach-live-preview"></div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" id="btn-cancel-achievement" class="btn btn-secondary">Hủy</button>
+            <button type="button" id="btn-create-achievement" class="btn btn-primary">Cấp bằng khen</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Full Diploma View Modal -->
+      <div id="achievement-view-modal" class="modal-overlay hidden" onclick="closeAchievementView(event)">
+        <div class="cert-diploma-wrapper" onclick="event.stopPropagation()">
+          <div class="cert-diploma-actions">
+            <button type="button" class="cert-action-btn cert-delete-btn" id="cert-view-delete-btn" title="Xóa bằng khen">Xóa</button>
+            <button type="button" class="cert-action-btn cert-close-btn" onclick="closeAchievementViewDirect()" title="Đóng">Đóng</button>
+          </div>
+          <div id="cert-diploma-inner"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════ -->
+    <!-- TAB 6 : CÀI ĐẶT                        -->
+    <!-- ══════════════════════════════════════ -->
+    <section id="tab-settings" class="tab-panel hidden">
+      <div class="sync-status-banner" id="gist-sync-banner">
+        <span class="sync-dot" id="gist-header-icon"></span>
+        <span class="sync-status" id="gist-sync-status">Chưa cấu hình đồng bộ</span>
+      </div>
+
+      <!-- Theme Selection -->
+      <div class="card settings-card theme-settings-card">
+        <div class="card-header">
+          <h2>Giao diện và màu sắc</h2>
+        </div>
+        <p class="card-desc">Chọn phong cách sáng ấm tối giản hoặc cam tối dịu mắt.</p>
+        <div class="theme-options-grid">
+          <button type="button" class="theme-option-card active" data-theme-val="light" id="theme-opt-light">
+            <div class="theme-preview-box light-preview">
+              <div class="tp-bar"></div>
+              <div class="tp-content">
+                <div class="tp-card"></div>
+                <div class="tp-pill"></div>
+              </div>
+            </div>
+            <div class="theme-option-info">
+              <div class="theme-option-title-row">
+                <span class="theme-opt-name">Sáng (Warm Amber)</span>
+                <span class="theme-opt-tag">Claude Style</span>
+              </div>
+              <p class="theme-opt-desc">Nền kem giấy ấm, chữ mực đậm, điểm nhấn cam đất thanh lịch.</p>
+            </div>
+            <span class="theme-badge" id="theme-badge-light">Đang dùng</span>
+          </button>
+
+          <button type="button" class="theme-option-card" data-theme-val="dark" id="theme-opt-dark">
+            <div class="theme-preview-box dark-preview">
+              <div class="tp-bar"></div>
+              <div class="tp-content">
+                <div class="tp-card"></div>
+                <div class="tp-pill"></div>
+              </div>
+            </div>
+            <div class="theme-option-info">
+              <div class="theme-option-title-row">
+                <span class="theme-opt-name">Cam tối (Dark Amber)</span>
+                <span class="theme-opt-tag">Dark Warm</span>
+              </div>
+              <p class="theme-opt-desc">Nền than ấm áp, giảm mỏi mắt ban đêm, điểm nhấn cam dịu.</p>
+            </div>
+            <span class="theme-badge" id="theme-badge-dark">Chọn</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Sound Settings -->
+      <div class="card settings-card sound-settings-card">
+        <div class="card-header">
+          <h2>Âm thanh</h2>
+        </div>
+        <p class="card-desc">Bật hoặc tắt hiệu ứng âm thanh và điều chỉnh âm lượng.</p>
+        <div class="sound-controls">
+          <div class="sound-toggle-row">
+            <span class="sound-toggle-label-text">Trạng thái</span>
+            <button type="button" id="sound-toggle-btn" class="btn btn-secondary btn-small">Bật</button>
+          </div>
+          <div class="sound-volume-row">
+            <span class="sound-vol-label">0%</span>
+            <input type="range" id="sound-volume-slider" min="0" max="1" step="0.05" value="0.55" class="sound-volume-slider">
+            <span id="sound-volume-pct" class="sound-vol-pct">55%</span>
+          </div>
+          <button type="button" id="btn-test-sound" class="btn btn-ghost btn-small sound-test-btn">Nghe thử âm thanh</button>
+        </div>
+      </div>
+
+      <!-- Notification & Export -->
+      <div class="card settings-card notify-settings-card">
+        <div class="card-header">
+          <h2>Thông báo và sao lưu</h2>
+        </div>
+        <p class="card-desc">Bật thông báo trình duyệt để nhắc khi còn 1 phút hoặc khi có tổng kết tháng.</p>
+        <div class="sound-toggle-row" style="margin-bottom:16px">
+          <span class="sound-toggle-label-text">Thông báo trình duyệt</span>
+          <button type="button" id="btn-notify-toggle" class="btn btn-secondary btn-small" onclick="UIFx.requestNotifyPermission()">Tắt</button>
+        </div>
+        <div class="data-mgmt-grid">
+          <button type="button" class="btn btn-secondary" onclick="Export.json()">Sao lưu JSON</button>
+          <button type="button" class="btn btn-secondary" onclick="Export.csv()">Xuất CSV</button>
+          <button type="button" class="btn btn-secondary" onclick="Export.ics()">Xuất lịch ICS</button>
+        </div>
+      </div>
+
+      <!-- Edit Mode -->
+      <div class="card settings-card edit-mode-card">
+        <div class="card-header">
+          <h2>Chỉnh sửa thủ công</h2>
+        </div>
+        <p class="card-desc">Điều chỉnh trực tiếp số Xu, tiền cược phiên đang chạy và tổng phút học hôm nay.</p>
+        <button type="button" id="btn-open-edit-mode" class="btn btn-secondary">Mở chế độ chỉnh sửa</button>
+      </div>
+
+      <!-- Gist Sync State -->
+      <div class="card settings-card">
+        <div class="card-header">
+          <h2>Trạng thái đồng bộ</h2>
+        </div>
+        <p id="gist-configured-info" class="gist-configured-info gist-info--warn">
+          Chưa cấu hình — nhập token và Gist ID bên dưới.
+        </p>
+        <div class="sync-action-row">
+          <button type="button" id="btn-sync-now" class="btn btn-primary btn-small">Tải từ Gist (Pull)</button>
+          <button type="button" id="btn-push-now" class="btn btn-secondary btn-small">Đẩy lên Gist (Push)</button>
+          <button type="button" id="btn-refresh-backups" class="btn btn-ghost btn-small">Làm mới sao lưu</button>
+        </div>
+        <div class="gist-backup-head">
+          <span class="stat-period-label" style="margin:0">Bản sao lưu gần đây</span>
+          <span class="gist-backup-count" id="gist-backup-count">0 / 5</span>
+        </div>
+        <p class="settings-hint">Mỗi lần đẩy lên Gist, hệ thống lưu tối đa 5 bản sao gần nhất để bạn khôi phục khi cần.</p>
+        <div id="gist-backup-list" class="gist-backup-list"></div>
+      </div>
+
+      <!-- Gist Config -->
+      <div class="card settings-card">
+        <div class="card-header">
+          <h2>Cấu hình GitHub Gist</h2>
+        </div>
+        <div class="settings-field-group">
+          <label for="gist-token-input">GitHub Personal Access Token</label>
+          <div class="token-input-row">
+            <input type="password" id="gist-token-input" class="settings-input" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" autocomplete="off" spellcheck="false">
+            <button type="button" id="btn-toggle-token" class="btn btn-secondary btn-small">Hiện</button>
+          </div>
+          <p class="settings-hint">Tạo tại <a href="https://github.com/settings/tokens" target="_blank" rel="noopener">github.com/settings/tokens</a> — chọn quyền <code>gist</code>.</p>
+        </div>
+        <div class="settings-field-group">
+          <label for="gist-id-input">Gist ID</label>
+          <div class="gist-id-row">
+            <input type="text" id="gist-id-input" class="settings-input" placeholder="Để trống nếu muốn tạo Gist mới" autocomplete="off" spellcheck="false">
+            <button type="button" id="btn-create-gist" class="btn btn-secondary btn-small">Tạo Gist mới</button>
+          </div>
+          <p class="settings-hint">Gist ID là đoạn mã ở cuối URL: <code>gist.github.com/&lt;user&gt;/<strong>GIST_ID</strong></code></p>
+        </div>
+        <button type="button" id="btn-save-gist-settings" class="btn btn-primary btn-large" style="margin-top:8px">Lưu cài đặt và đồng bộ</button>
+      </div>
+
+      <!-- Guide -->
+      <div class="card settings-card settings-guide">
+        <div class="card-header">
+          <h2>Đồng bộ nhiều thiết bị</h2>
+        </div>
+        <ol class="guide-steps">
+          <li><strong>Tạo token:</strong> Vào <a href="https://github.com/settings/tokens" target="_blank" rel="noopener">GitHub Settings → Tokens</a>, chọn quyền <code>gist</code> và sao chép token.</li>
+          <li><strong>Thiết bị đầu tiên:</strong> Dán token vào ô trên, bấm <em>Tạo Gist mới</em>, rồi bấm <em>Lưu cài đặt và đồng bộ</em>.</li>
+          <li><strong>Thiết bị khác:</strong> Dán cùng token và Gist ID, bấm <em>Lưu cài đặt và đồng bộ</em> để tải dữ liệu về.</li>
+          <li><strong>Tự động đồng bộ:</strong> Khi quay lại tab trình duyệt, dữ liệu sẽ tự được gộp từ Gist.</li>
+        </ol>
+        <div class="guide-warning">
+          Token chỉ lưu trong <code>localStorage</code> của trình duyệt này. Tránh lưu token trên máy tính công cộng.
+        </div>
+      </div>
+
+      <!-- Data Management -->
+      <div class="card settings-card data-mgmt-card">
+        <div class="card-header">
+          <h2>Quản lý dữ liệu</h2>
+        </div>
+        <p class="card-desc">Xóa từng loại dữ liệu riêng lẻ (luôn có bước xác nhận).</p>
+        <div class="data-mgmt-grid">
+          <button type="button" class="btn btn-danger-soft" id="btn-clear-sessions">Xóa dữ liệu thống kê</button>
+          <button type="button" class="btn btn-danger-soft" id="btn-clear-trade-history">Xóa lịch sử đổi Xu</button>
+          <button type="button" class="btn btn-danger-soft" id="btn-clear-daily-bets">Xóa phiếu cược ngày</button>
+          <button type="button" class="btn btn-danger-soft" id="btn-clear-tasks-done">Xóa nhiệm vụ đã kết thúc</button>
+          <button type="button" class="btn btn-danger-soft" id="btn-clear-goals">Xóa mục tiêu dài hạn</button>
+        </div>
+      </div>
+
+      <!-- Reset All -->
+      <div class="card settings-card reset-danger-card">
+        <div class="card-header">
+          <h2>Đặt lại toàn bộ dữ liệu</h2>
+        </div>
+        <p class="card-desc reset-warn-text">Thao tác này sẽ xóa vĩnh viễn cấp độ, Xu, phiên học, cửa hàng đổi Xu, mục tiêu và nhiệm vụ. Không thể khôi phục.</p>
+        <button type="button" id="btn-reset-data" class="btn btn-danger btn-large">Reset toàn bộ dữ liệu</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ═══════════ TOAST CONTAINER ═══════════ -->
+  <div id="toast-container"></div>
+
+  <!-- ═══════════ CONFIRM MODAL ═══════════ -->
+  <div id="confirm-modal" class="modal-overlay hidden">
+    <div class="modal-content confirm-modal">
+      <h2 id="confirm-title">Xác nhận</h2>
+      <p id="confirm-message"></p>
+      <div class="modal-actions">
+        <button type="button" id="confirm-cancel" class="btn btn-secondary">Hủy</button>
+        <button type="button" id="confirm-ok" class="btn btn-danger">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════ EDIT MODE MODAL ═══════════ -->
+  <div id="edit-mode-modal" class="modal-overlay hidden">
+    <div class="modal-content edit-modal">
+      <h2>Chế độ chỉnh sửa</h2>
+      <p class="modal-desc">Chỉnh sửa trực tiếp các giá trị hiện tại. Thay đổi được lưu khi nhấn Lưu.</p>
+
+      <div class="edit-section">
+        <h3>Số Xu hiện tại</h3>
+        <div class="edit-field-row">
+          <input type="number" id="edit-coins" class="settings-input" step="1" placeholder="Số Xu">
+          <span class="edit-unit">Xu</span>
+        </div>
+        <p class="settings-hint">Có thể nhập số âm nếu muốn ghi nhận nợ.</p>
+      </div>
+
+      <div class="edit-section">
+        <h3>Phiếu cược đang chạy</h3>
+        <div id="edit-bet-wrapper">
+          <div class="edit-field-row">
+            <input type="number" id="edit-bet-amount" class="settings-input" min="0" step="1" placeholder="0">
+            <span class="edit-unit">Xu</span>
+          </div>
+          <p class="settings-hint" id="edit-bet-hint">Chỉnh số Xu đặt cược trong buổi học đang diễn ra.</p>
+          <p class="edit-no-bet hidden" id="edit-no-bet">Hiện không có buổi học nào đang chạy.</p>
+        </div>
+      </div>
+
+      <div class="edit-section">
+        <h3>Tổng thời gian học hôm nay</h3>
+        <div class="edit-field-row">
+          <input type="number" id="edit-today-mins" class="settings-input" min="0" step="1" placeholder="0">
+          <span class="edit-unit">phút</span>
+        </div>
+        <p class="settings-hint">Cập nhật trực tiếp tổng phút học ghi nhận trong hôm nay.</p>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="edit-cancel" class="btn btn-secondary">Hủy</button>
+        <button type="button" id="edit-save" class="btn btn-primary">Lưu thay đổi</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
