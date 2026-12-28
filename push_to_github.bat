@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-setlocal
+setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
 
 set "REPO_URL=https://github.com/khanhtruongnguyen/Timer.git"
@@ -14,75 +14,125 @@ echo.
 
 where git >nul 2>&1
 if errorlevel 1 (
-    echo [LOI] Chua cai dat Git. Vui long tai tai https://git-scm.com/downloads
+    echo [LOI] Chua cai dat Git. Vui long tai tai: https://git-scm.com/downloads
     pause
     exit /b 1
 )
 
-if not exist ".git" (
-    echo [1/4] Khoi tao Git repository...
-    git init
-    if errorlevel 1 goto :error
+if exist ".git\index.lock" (
+    echo [CANH BAO] Phat hien file khoa .git\index.lock ^(co the lan push truoc bi tat ngang^).
+    set /p "DEL_LOCK=Xoa file khoa nay de tiep tuc? (Y/N): "
+    if /i "!DEL_LOCK!"=="Y" (
+        del /f /q ".git\index.lock"
+    ) else (
+        echo [HUY] Da dung lai de tranh xung dot Git.
+        pause
+        exit /b 1
+    )
 )
 
-rem Don dep trang thai rebase/merge bi treo (khong cham vao file code)
-if exist ".git\rebase-merge" rmdir /s /q ".git\rebase-merge"
-if exist ".git\rebase-apply" rmdir /s /q ".git\rebase-apply"
-if exist ".git\MERGE_HEAD" del /f /q ".git\MERGE_HEAD"
-if exist ".git\CHERRY_PICK_HEAD" del /f /q ".git\CHERRY_PICK_HEAD"
+if not exist ".git" (
+    echo [1/5] Khoi tao Git repository...
+    git init -b %BRANCH%
+    if errorlevel 1 goto :error
+) else (
+    echo [1/5] Kiem tra trang thai repository...
+    if exist ".git\rebase-merge" git rebase --abort >nul 2>&1
+    if exist ".git\rebase-apply" git rebase --abort >nul 2>&1
+    if exist ".git\MERGE_HEAD" git merge --abort >nul 2>&1
+    if exist ".git\CHERRY_PICK_HEAD" git cherry-pick --abort >nul 2>&1
+)
 
-rem Chi chuyen ve nhanh main khi chua o tren nhanh main (tranh loi cannot force update)
 set "CUR_BRANCH="
 for /f "delims=" %%b in ('git symbolic-ref --short -q HEAD 2^>nul') do set "CUR_BRANCH=%%b"
-if /i not "%CUR_BRANCH%"=="%BRANCH%" (
-    git rev-parse --verify HEAD >nul 2>&1
-    if not errorlevel 1 (
-        git branch -f %BRANCH% HEAD
-        if errorlevel 1 goto :error
+if /i not "!CUR_BRANCH!"=="%BRANCH%" (
+    git show-ref --verify --quiet "refs/heads/%BRANCH%"
+    if errorlevel 1 (
+        git checkout -b %BRANCH%
+    ) else (
+        git checkout %BRANCH%
     )
-    git symbolic-ref HEAD refs/heads/%BRANCH%
     if errorlevel 1 goto :error
-    git reset >nul 2>&1
 )
 
 git config user.name "khanhtruongnguyen"
 git config user.email "khanhtruongbs@gmail.com"
 git config core.safecrlf false
+git config core.autocrlf true
 
+echo [2/5] Kiem tra remote origin...
 git remote get-url origin >nul 2>&1
 if errorlevel 1 (
-    echo [2/4] Them remote origin...
     git remote add origin "%REPO_URL%"
 ) else (
-    echo [2/4] Cap nhat remote origin...
     git remote set-url origin "%REPO_URL%"
+)
+if errorlevel 1 goto :error
+
+echo [3/5] Kiem tra conflict trong code...
+for %%f in (index.html styles.css app.js) do (
+    if exist "%%f" (
+        findstr /c:"<<<<<<<" "%%f" >nul 2>&1
+        if not errorlevel 1 (
+            echo [LOI] Van con dau conflict ^("<<<<<<<"^) trong file %%f! Chua push de tranh hong code.
+            pause
+            exit /b 1
+        )
+    )
 )
 
 echo.
-echo [3/4] Kiem tra file va commit...
-findstr /c:"<<<<<<<" index.html styles.css app.js >nul 2>&1
-if not errorlevel 1 (
-    echo [LOI] Van con dau conflict trong code! Chua push de tranh hong repo.
-    pause
-    exit /b 1
-)
+echo [4/5] Cac file thay doi:
+git status -s
+echo.
 
 git add -A
 if errorlevel 1 goto :error
 
 git diff --cached --quiet
 if errorlevel 1 (
-    git commit -m "Update Timer webapp"
+    set "COMMIT_MSG="
+    set /p "COMMIT_MSG=Nhap ghi chu commit (bo trong de dung mac dinh): "
+    if "!COMMIT_MSG!"=="" (
+        set "STAMP="
+        for /f "delims=" %%t in ('powershell -NoProfile -Command "Get-Date -Format ''yyyy-MM-dd HH:mm''" 2^>nul') do set "STAMP=%%t"
+        if "!STAMP!"=="" (
+            set "COMMIT_MSG=Update Timer webapp"
+        ) else (
+            set "COMMIT_MSG=Update Timer webapp (!STAMP!)"
+        )
+    )
+    git commit -m "!COMMIT_MSG!"
     if errorlevel 1 goto :error
 ) else (
     echo [INFO] Khong co thay doi moi de commit.
 )
 
 echo.
-echo [4/4] Dang push len GitHub (%BRANCH%)...
-git push -u origin %BRANCH% --force
-if errorlevel 1 goto :error
+echo [5/5] Dang push len GitHub (%BRANCH%)...
+git push -u origin %BRANCH%
+if not errorlevel 1 goto :success
 
+echo.
+echo [INFO] Nhanh tren GitHub co commit moi hon. Dang thu pull --rebase...
+git pull --rebase --autostash origin %BRANCH%
+if not errorlevel 1 (
+    git push -u origin %BRANCH%
+    if not errorlevel 1 goto :success
+) else (
+    git rebase --abort >nul 2>&1
+    echo [CANH BAO] Khong the tu dong gop ^(co xung dot voi ban tren GitHub^).
+)
+
+echo.
+set /p "DO_FORCE=Ban co muon ghi de ban tren GitHub bang ban tren may nay? (Y/N): "
+if /i "!DO_FORCE!"=="Y" (
+    git push -u origin %BRANCH% --force-with-lease
+    if not errorlevel 1 goto :success
+)
+goto :error
+
+:success
 echo.
 echo [THANH CONG] Da push sach se len https://github.com/khanhtruongnguyen/Timer
 echo.
@@ -91,6 +141,7 @@ exit /b 0
 
 :error
 echo.
-echo [LOI] Co loi xay ra khi thuc hien thao tac Git (xem dong thong bao o tren).
+echo [LOI] Push that bai. Hay kiem tra thong bao loi o tren ^(mang, quyen truy cap GitHub, hoac conflict^).
+echo.
 pause
 exit /b 1

@@ -695,6 +695,11 @@ const DEFAULT_STATE = {
   // Meta cho Gist merge
   updatedAt: null,
   deviceId: null,
+  resetAt: null,
+  // Append-only ledgers để đồng bộ Xu & EXP chính xác giữa nhiều thiết bị
+  ledgerBaseline: null, // { coins, totalExp, at }
+  coinLedger: [],       // [{ id, kind: 'delta'|'set', d?, s?, at }]
+  expLedger: [],        // [{ id, kind: 'delta'|'set', d?, s?, at }]
 
   // activeBlock: {
   //   targetMins: number,
@@ -795,20 +800,140 @@ function getDeviceId() {
   return id;
 }
 
-/** Gộp 2 danh sách theo id: bản nào updatedAt (hoặc createdAt) mới hơn thắng; giữ thứ tự theo timestamp. */
+/** Lấy mốc thời gian (ms) đại diện của một bản ghi khi merge. */
+function itemTimestampMs(x) {
+  if (!x) return 0;
+  const str = x.updatedAt || x.at || x.createdAt || x.date;
+  if (str) {
+    const p = Date.parse(str);
+    if (Number.isFinite(p)) return p;
+  }
+  if (typeof x.endTime === 'number') return x.endTime;
+  if (typeof x.end === 'number') return x.end;
+  if (typeof x.startTime === 'number') return x.startTime;
+  if (typeof x.start === 'number') return x.start;
+  return 0;
+}
+
+/** Gộp 2 danh sách theo id: bản nào mới hơn thắng; nếu bằng mốc thì ưu tiên bản có updatedAt, giữ thứ tự thời gian. */
 function unionById(localArr = [], remoteArr = []) {
   const map = new Map();
-  const tsOf = x => Date.parse((x && (x.updatedAt || x.createdAt)) || '') || 0;
-  [...localArr, ...remoteArr].forEach(item => {
+  const upsert = item => {
     if (!item || item.id == null) return;
     const existing = map.get(item.id);
-    if (!existing || tsOf(item) >= tsOf(existing)) map.set(item.id, item);
+    if (!existing) {
+      map.set(item.id, item);
+      return;
+    }
+    const tNew = itemTimestampMs(item);
+    const tOld = itemTimestampMs(existing);
+    if (tNew > tOld) {
+      map.set(item.id, item);
+    } else if (tNew === tOld && item.updatedAt && !existing.updatedAt) {
+      map.set(item.id, item);
+    }
+  };
+  (localArr || []).forEach(upsert);
+  (remoteArr || []).forEach(upsert);
+  return [...map.values()].sort((a, b) => {
+    const diff = itemTimestampMs(a) - itemTimestampMs(b);
+    if (diff !== 0) return diff;
+    return String(a.id).localeCompare(String(b.id));
   });
-  return [...map.values()].sort((a, b) => tsOf(a) - tsOf(b));
+}
+
+/** Loại bỏ các interval trùng lặp gần như hoàn toàn cùng loại (khi 2 thiết bị cùng mở 1 phiên). */
+function dedupeIntervals(intervals = []) {
+  const sorted = [...intervals].sort((a, b) => (a.start || 0) - (b.start || 0));
+  const out = [];
+  for (const iv of sorted) {
+    if (!iv || !(iv.end > iv.start)) continue;
+    const dup = out.some(prev => {
+      if (prev.kind !== iv.kind) return false;
+      const overlap = Math.min(prev.end, iv.end) - Math.max(prev.start, iv.start);
+      if (overlap <= 0) return false;
+      const minLen = Math.min(prev.end - prev.start, iv.end - iv.start);
+      return minLen > 0 && overlap >= minLen * 0.8;
+    });
+    if (!dup) out.push(iv);
+  }
+  return out.length > 2000 ? out.slice(out.length - 2000) : out;
+}
+
+function makeLedgerId(prefix) {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Khởi tạo baseline 1 lần từ số dư hiện có trước khi ghi giao dịch đầu tiên vào ledger. */
+function ensureLedgerInitialized(target = state) {
+  if (!Array.isArray(target.coinLedger)) target.coinLedger = [];
+  if (!Array.isArray(target.expLedger)) target.expLedger = [];
+  if (!target.ledgerBaseline) {
+    target.ledgerBaseline = {
+      coins: Number.isFinite(target.coins) ? target.coins : 0,
+      totalExp: Number.isFinite(target.totalExp) ? target.totalExp : 0,
+      at: target.updatedAt || new Date().toISOString(),
+    };
+  }
+}
+
+function recordCoinLedger({ delta, setTo, id, at } = {}) {
+  ensureLedgerInitialized(state);
+  const entryId = id || makeLedgerId('coin');
+  if (state.coinLedger.some(e => e && e.id === entryId)) return false;
+  const ts = at || new Date().toISOString();
+  if (setTo !== undefined) {
+    state.coinLedger.push({ id: entryId, kind: 'set', s: setTo, at: ts });
+  } else {
+    state.coinLedger.push({ id: entryId, kind: 'delta', d: delta, at: ts });
+  }
+  return true;
+}
+
+function recordExpLedger({ delta, setTo, id, at } = {}) {
+  ensureLedgerInitialized(state);
+  const entryId = id || makeLedgerId('exp');
+  if (state.expLedger.some(e => e && e.id === entryId)) return false;
+  const ts = at || new Date().toISOString();
+  if (setTo !== undefined) {
+    state.expLedger.push({ id: entryId, kind: 'set', s: setTo, at: ts });
+  } else {
+    state.expLedger.push({ id: entryId, kind: 'delta', d: delta, at: ts });
+  }
+  return true;
+}
+
+function deriveLevelAndExp(totalExp) {
+  const safeTotal = Math.max(0, Math.floor(Number(totalExp) || 0));
+  let rem = safeTotal;
+  let lvl = 1;
+  while (rem >= expForLevel(lvl)) {
+    rem -= expForLevel(lvl);
+    lvl++;
+  }
+  return { level: lvl, exp: rem, totalExp: safeTotal };
+}
+
+function computeLedgerValue(baselineVal, ledger = [], resetAtMs = 0) {
+  const valid = (ledger || [])
+    .filter(e => e && e.id && itemTimestampMs(e) >= resetAtMs)
+    .sort((a, b) => {
+      const diff = itemTimestampMs(a) - itemTimestampMs(b);
+      return diff !== 0 ? diff : String(a.id).localeCompare(String(b.id));
+    });
+  let lastSetIdx = -1;
+  for (let i = 0; i < valid.length; i++) {
+    if (valid[i].kind === 'set') lastSetIdx = i;
+  }
+  let val = lastSetIdx >= 0 ? (Number(valid[lastSetIdx].s) || 0) : (Number(baselineVal) || 0);
+  for (let i = lastSetIdx + 1; i < valid.length; i++) {
+    if (valid[i].kind === 'delta') val += (Number(valid[i].d) || 0);
+  }
+  return val;
 }
 
 /** Chỉ union các mảng append-only (không bao giờ sửa/xóa). */
-const APPEND_ONLY_KEYS = ['sessions', 'intervals', 'achievements', 'penaltyTickets'];
+const APPEND_ONLY_KEYS = ['sessions', 'intervals', 'achievements', 'penaltyTickets', 'coinLedger', 'expLedger'];
 
 /** Các key khác: local thắng nếu local.updatedAt mới hơn (LWW nhẹ — không deep-merge từng trường). */
 const LWW_KEYS = [
@@ -821,12 +946,17 @@ const LWW_KEYS = [
 /**
  * Merge local ⇄ remote:
  *  - append-only keys → union theo id (mới hơn thắng, không mất bản ghi)
+ *  - coinLedger / expLedger → cộng dồn giao dịch từ cả 2 thiết bị, không bị mất Xu khi dùng song song
  *  - các key khác → LWW theo updatedAt tổng thể
  *  - mode 'append' → CHỈ union append-only keys (dùng cho pull giữa 2 phiên đang mở)
  */
 function mergeStates(local, remote, mode = 'lww') {
   const out = { ...local };
   const ts = x => Date.parse((x && x.updatedAt) || '') || 0;
+  const resetLocal = Date.parse((local && local.resetAt) || '') || 0;
+  const resetRemote = Date.parse((remote && remote.resetAt) || '') || 0;
+  const resetAtMs = Math.max(resetLocal, resetRemote);
+  out.resetAt = resetAtMs > 0 ? new Date(resetAtMs).toISOString() : null;
 
   // 1) Append-only — luôn union
   APPEND_ONLY_KEYS.forEach(k => {
@@ -836,9 +966,41 @@ function mergeStates(local, remote, mode = 'lww') {
   Object.entries(remote.deletedSessions || {}).forEach(([id, at]) => {
     if (!out.deletedSessions[id] || at > out.deletedSessions[id]) out.deletedSessions[id] = at;
   });
-  out.sessions = out.sessions.filter(s => !out.deletedSessions[s.id]);
+  out.sessions = out.sessions.filter(s => {
+    if (out.deletedSessions[s.id]) return false;
+    if (resetAtMs > 0 && itemTimestampMs(s) > 0 && itemTimestampMs(s) < resetAtMs) return false;
+    return true;
+  });
+  out.intervals = dedupeIntervals(
+    out.intervals.filter(iv => !(resetAtMs > 0 && (iv.end || iv.start || 0) < resetAtMs))
+  );
+  if (resetAtMs > 0) {
+    out.coinLedger = out.coinLedger.filter(e => itemTimestampMs(e) >= resetAtMs);
+    out.expLedger = out.expLedger.filter(e => itemTimestampMs(e) >= resetAtMs);
+  }
 
-  if (mode === 'append') return out;
+  // Chọn baseline cho ledger (ưu tiên baseline cũ hơn nếu cả 2 cùng có để giữ điểm xuất phát chung)
+  const bLocal = local.ledgerBaseline || null;
+  const bRemote = remote.ledgerBaseline || null;
+  if (bLocal && bRemote) {
+    const tL = Date.parse(bLocal.at || '') || 0;
+    const tR = Date.parse(bRemote.at || '') || 0;
+    out.ledgerBaseline = tL <= tR ? bLocal : bRemote;
+  } else {
+    out.ledgerBaseline = bLocal || bRemote || null;
+  }
+
+  if (mode === 'append') {
+    if (out.ledgerBaseline || out.coinLedger.length || out.expLedger.length) {
+      const base = out.ledgerBaseline || { coins: 0, totalExp: 0 };
+      out.coins = computeLedgerValue(base.coins, out.coinLedger, resetAtMs);
+      const derived = deriveLevelAndExp(computeLedgerValue(base.totalExp, out.expLedger, resetAtMs));
+      out.totalExp = derived.totalExp;
+      out.level = derived.level;
+      out.exp = derived.exp;
+    }
+    return out;
+  }
 
   // 2) Các key khác — local thắng nếu mới hơn
   const localNewer = ts(local) >= ts(remote);
@@ -848,6 +1010,17 @@ function mergeStates(local, remote, mode = 'lww') {
     if (takeFrom[k] !== undefined) out[k] = takeFrom[k];
     else if (skipFrom[k] !== undefined) out[k] = skipFrom[k];
   });
+
+  // 3) Tính lại Xu & EXP từ ledger nếu đã kích hoạt ledger (tránh LWW ghi đè mất Xu/EXP)
+  if (out.ledgerBaseline || out.coinLedger.length || out.expLedger.length) {
+    const base = out.ledgerBaseline || { coins: takeFrom.coins || 0, totalExp: takeFrom.totalExp || 0 };
+    out.coins = computeLedgerValue(base.coins, out.coinLedger, resetAtMs);
+    const derived = deriveLevelAndExp(computeLedgerValue(base.totalExp, out.expLedger, resetAtMs));
+    out.totalExp = derived.totalExp;
+    out.level = derived.level;
+    out.exp = derived.exp;
+  }
+
   out.updatedAt = takeFrom.updatedAt || null;
 
   return out;
@@ -924,12 +1097,13 @@ const Stats = {
   _cache: null,
   _cacheKey: null,
   _source: null,
+  _version: 0,
 
-  invalidate() { this._cache = null; this._cacheKey = null; this._source = null; },
+  invalidate() { this._cache = null; this._cacheKey = null; this._source = null; this._version++; },
 
   daily() {
     const arr = state.sessions || [];
-    const key = arr.length + ':' + (arr.slice(-1)[0] || {}).id + ':' +
+    const key = this._version + ':' + arr.length + ':' + (arr.slice(-1)[0] || {}).id + ':' +
       state.updatedAt + ':' + new Date().getTimezoneOffset();
     if (this._cache && this._source === arr && this._cacheKey === key) return this._cache;
     this._cache = buildDailyMinutesMap();
@@ -1138,7 +1312,8 @@ const LiveTracker = (() => {
     if (!state.intervals) state.intervals = [];
     state.intervals.push({
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-      start, end, kind: 'study'
+      start, end, kind: 'study',
+      createdAt: new Date(start).toISOString(),
     });
     if (state.intervals.length > 2000) state.intervals.splice(0, state.intervals.length - 2000);
   }
@@ -1149,7 +1324,8 @@ const LiveTracker = (() => {
     if (!state.intervals) state.intervals = [];
     state.intervals.push({
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-      start, end, kind: 'gap'
+      start, end, kind: 'gap',
+      createdAt: new Date(start).toISOString(),
     });
     if (state.intervals.length > 2000) state.intervals.splice(0, state.intervals.length - 2000);
   }
@@ -1351,32 +1527,39 @@ function renderStreakBadge() {
   el.title = `Streak hiện tại: ${current} ngày học liên tiếp`;
 }
 
-/** true nếu khoảng [start,end] đã tồn tại (trùng đáng kể) trong log. */
+/** true nếu khoảng [start,end] đã tồn tại (trùng ≥80% với 1 khoảng đã lưu). */
 function findDuplicateRange(start, end) {
-  return (state.intervals || []).some(iv =>
-    iv.kind === 'study' &&
-    start < iv.end - MAX_LIVE_INTERSECT_MS &&
-    iv.start < end - MAX_LIVE_INTERSECT_MS);
+  const len = end - start;
+  if (!(len > 0)) return false;
+  return (state.intervals || []).some(iv => {
+    if (iv.kind !== 'study') return false;
+    const overlap = Math.min(end, iv.end) - Math.max(start, iv.start);
+    if (overlap <= 0) return false;
+    const minLen = Math.min(len, iv.end - iv.start);
+    return minLen > 0 && overlap >= minLen * 0.8;
+  });
 }
 
 // 1b. GITHUB GIST SYNC
 // ═══════════════════════════════════════════
 
 const GistSync = (() => {
-  const SETTINGS_KEY  = 'momentum_gist_settings';
-  const GIST_FILENAME = 'momentum_engine_data.json';
-  const BACKUP_PREFIX = 'momentum_backup_';
-  const MAX_BACKUPS   = 5;
-  const API_BASE      = 'https://api.github.com';
+  const SETTINGS_KEY       = 'momentum_gist_settings';
+  const GIST_FILENAME      = 'momentum_engine_data.json';
+  const BACKUP_PREFIX      = 'momentum_backup_';
+  const MAX_BACKUPS        = 5;
+  const BACKUP_INTERVAL_MS = 15 * 60 * 1000; // tạo tối đa 1 bản sao lưu tự động mỗi 15 phút
+  const API_BASE           = 'https://api.github.com';
 
   let _pushTimer = null;      // debounce timer id
   let _isSyncing = false;     // prevent concurrent sync
   let _initialized = false;   // prevent push before first pull is done
   let _pendingPush = false;
   let _pendingPull = null;
+  let _lastRemoteUpdatedAt = null;
 
   function syncSignature(value) {
-    return JSON.stringify([...APPEND_ONLY_KEYS, ...LWW_KEYS, 'deletedSessions', 'updatedAt']
+    return JSON.stringify([...APPEND_ONLY_KEYS, ...LWW_KEYS, 'deletedSessions', 'resetAt', 'ledgerBaseline', 'updatedAt']
       .map(key => [key, value[key] ?? DEFAULT_STATE[key] ?? null]));
   }
 
@@ -1466,26 +1649,36 @@ const GistSync = (() => {
   }
 
   /**
-   * Ghi dữ liệu chính + tạo 1 bản sao lưu mới, đồng thời xoá các bản cũ
-   * để luôn chỉ giữ tối đa MAX_BACKUPS bản gần nhất.
-   * Trả về: { main, backup, removed[] }
+   * Ghi dữ liệu chính + tạo 1 bản sao lưu mới (theo chu kỳ BACKUP_INTERVAL_MS hoặc khi forceBackup),
+   * đồng thời xoá các bản cũ để luôn chỉ giữ tối đa MAX_BACKUPS bản gần nhất.
+   * Trả về: { main, backup, removed[], gist }
    */
-  async function patchWithBackups(token, gistId, content, current = null) {
+  async function patchWithBackups(token, gistId, content, current = null, { forceBackup = false } = {}) {
     // 1) Xem hiện có bao nhiêu backup
     const cur = current || await fetchGist(token, gistId);
     const existing = listBackupFiles(cur.files);
 
-    // 2) Tính bản cũ cần xoá (để sau khi thêm 1 bản mới vẫn ≤ MAX_BACKUPS)
+    // 2) Chỉ tạo backup mới nếu chưa có backup nào, quá BACKUP_INTERVAL_MS, hoặc được yêu cầu forceBackup
+    const latestBackupAt = existing.length ? parseBackupTime(existing[0]) : null;
+    const shouldCreateBackup = forceBackup || !latestBackupAt ||
+      (Date.now() - latestBackupAt.getTime() >= BACKUP_INTERVAL_MS);
+
+    if (!shouldCreateBackup) {
+      const json = await patchGist(token, gistId, content);
+      return { main: GIST_FILENAME, backup: null, removed: [], gist: json };
+    }
+
+    // 3) Tính bản cũ cần xoá (để sau khi thêm 1 bản mới vẫn ≤ MAX_BACKUPS)
     const keep = existing.slice(0, Math.max(0, MAX_BACKUPS - 1));
     const drop = existing.filter(n => !keep.includes(n)); // phần dư vượt hạn mức
 
-    // 3) Tên bản mới — tránh trùng nếu 2 lần push trong cùng giây
+    // 4) Tên bản mới — tránh trùng nếu 2 lần push trong cùng giây
     let name = backupFileName();
     if (existing.includes(name)) {
       name = backupFileName(new Date(Date.now() + 1000));
     }
 
-    // 4) Gộp payload: ghi main + backup mới, xoá (null) các bản dư
+    // 5) Gộp payload: ghi main + backup mới, xoá (null) các bản dư
     const files = {
       [GIST_FILENAME]: { content },
       [name]:          { content },
@@ -1554,7 +1747,7 @@ const GistSync = (() => {
 
   /* ── Push (local → remote) ───────────────────────────────────────── */
 
-  async function push({ force = false } = {}) {
+  async function push({ force = false, forceBackup = false } = {}) {
     const { token, gistId } = getSettings();
     if (!token || !gistId) return;
     if (!_initialized && !force) return;  // wait until first pull completed
@@ -1564,33 +1757,40 @@ const GistSync = (() => {
     const remoteState = await readGistState(current, token);
     refreshSharedState();
     if (!force && remoteState && Object.keys(remoteState).length > 1) {
+      const prevSig = syncSignature(state);
       state = { ...createDefaultState(), ...mergeStates(state, remoteState) };
       state.deviceId = getDeviceId();
-      Stats.invalidate();
-      persistLocalState();
-      restoreStudyUI();
-      updateHeaderUI();
-      renderStats();
-      renderGoals();
-      renderDailyBets();
-      renderTasks();
-      renderAchievements();
-      if (typeof renderTradeTab === 'function') renderTradeTab();
+      const changed = syncSignature(state) !== prevSig;
+      if (changed) {
+        Stats.invalidate();
+        persistLocalState();
+        restoreStudyUI();
+        updateHeaderUI();
+        renderStats();
+        renderGoals();
+        renderDailyBets();
+        renderTasks();
+        renderAchievements();
+        if (typeof renderTradeTab === 'function') renderTradeTab();
+      }
     }
     const content = JSON.stringify({ ...state, _syncedAt: new Date().toISOString() }, null, 2);
-    let usedBackups = false;
+    let updatedGist = null;
     try {
-      const r = await patchWithBackups(token, gistId, content, current);
+      const r = await patchWithBackups(token, gistId, content, current, { forceBackup });
       if (r.removed && r.removed.length) {
         console.info(`GistSync: tạo ${r.backup}, xoá ${r.removed.join(', ')}`);
       }
-      usedBackups = true;
+      updatedGist = r.gist;
     } catch (err) {
       // Fallback: nếu Gist API đang busy hoặc gist cũ, ghi thẳng main (tương thích)
       console.warn('GistSync patchWithBackups failed, fallback patchGist:', err);
-      await patchGist(token, gistId, content);
+      updatedGist = await patchGist(token, gistId, content);
     }
-    if (usedBackups) { try { await renderBackupList(); } catch {} }
+    if (updatedGist) {
+      _lastRemoteUpdatedAt = updatedGist.updated_at || _lastRemoteUpdatedAt;
+      try { await renderBackupList(updatedGist); } catch {}
+    }
   }
 
   /* ── Public API ──────────────────────────────────────────────────── */
@@ -1605,7 +1805,7 @@ const GistSync = (() => {
     let succeeded = false;
     try {
       setStatus('Đang đẩy dữ liệu…', 'syncing');
-      await push({ force });
+      await push({ force, forceBackup: true });
       succeeded = true;
       const now = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
       setStatus(`Đã đồng bộ lúc ${now}`, 'ok');
@@ -1672,7 +1872,9 @@ const GistSync = (() => {
     let succeeded = false;
     if (!silent) setStatus('Đang tải dữ liệu…', 'syncing');
     try {
-      const remoteState = await pull();
+      const gistData = await fetchGist(token, gistId);
+      _lastRemoteUpdatedAt = gistData.updated_at || _lastRemoteUpdatedAt;
+      const remoteState = await readGistState(gistData, token);
       if (remoteState && Object.keys(remoteState).length > 1) {
         refreshSharedState();
         // Remote có dữ liệu thật — GỘP thay vì ghi đè (tránh mất 2 thiết bị song song)
@@ -1696,7 +1898,7 @@ const GistSync = (() => {
       succeeded = true;
       const now = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
       setStatus(`Đã đồng bộ lúc ${now}`, 'ok');
-      try { await renderBackupList(); } catch {}
+      try { await renderBackupList(gistData); } catch {}
     } catch (err) {
       console.warn('GistSync pull error:', err);
       setStatus(`Lỗi tải: ${err.message}`, 'error');
@@ -1802,14 +2004,14 @@ const GistSync = (() => {
     return { when: `${time} — ${date}`, ago: relTime(at) };
   }
 
-  async function listBackups() {
+  async function listBackups(prefetchedGist = null) {
     const { token, gistId } = getSettings();
     if (!token || !gistId) return [];
-    const data = await fetchGist(token, gistId);
+    const data = prefetchedGist || await fetchGist(token, gistId);
     const files = data.files || {};
     return listBackupFiles(files).map(name => {
       const f = files[name] || {};
-      const bytes = (f.content || '').length;
+      const bytes = typeof f.size === 'number' ? f.size : (f.content || '').length;
       const size  = bytes > 1024 ? `${(bytes/1024).toFixed(1)} KB` : `${bytes} B`;
       const at = parseBackupTime(name);
       const { when, ago } = formatBackupTime(name, at);
@@ -1821,14 +2023,14 @@ const GistSync = (() => {
     });
   }
 
-  async function renderBackupList() {
+  async function renderBackupList(prefetchedGist = null) {
     const list = document.getElementById('gist-backup-list');
     const cnt  = document.getElementById('gist-backup-count');
     if (!list || !cnt) return;
     if (!isConfigured()) { list.innerHTML = ''; cnt.textContent = `0 / ${MAX_BACKUPS}`; return; }
 
     let backups = [];
-    try { backups = await listBackups(); }
+    try { backups = await listBackups(prefetchedGist); }
     catch (e) { console.warn('renderBackupList', e); list.innerHTML = `<p class="settings-hint">Không tải được danh sách: ${escapeHtml(e.message)}</p>`; return; }
 
     cnt.textContent = `${backups.length} / ${MAX_BACKUPS}`;
@@ -1865,6 +2067,14 @@ const GistSync = (() => {
     });
     if (!confirmed) return;
 
+    if (_isSyncing) {
+      showToast('Đang đồng bộ, vui lòng đợi xong rồi khôi phục lại.', 'warning');
+      return;
+    }
+    if (_pushTimer) { clearTimeout(_pushTimer); _pushTimer = null; }
+    _isSyncing = true;
+    _pendingPush = false;
+    let succeeded = false;
     setStatus('Đang khôi phục backup…', 'syncing');
     try {
       const data = await fetchGist(token, gistId);
@@ -1873,8 +2083,15 @@ const GistSync = (() => {
       const parsed = JSON.parse(f.content);
       delete parsed._syncedAt;
       const prevTs = Date.parse(state.updatedAt || '') || 0;
+      const restoredAt = new Date(Math.max(Date.now(), prevTs + 1)).toISOString();
       state = { ...createDefaultState(), ...parsed, deviceId: getDeviceId() };
-      state.updatedAt = new Date(Math.max(Date.now(), prevTs + 1)).toISOString();
+      state.updatedAt = restoredAt;
+      // Đặt ledger 'set' tại restoredAt để các thiết bị khác không cộng ngược giao dịch Xu/EXP cũ
+      // (KHÔNG đặt resetAt = restoredAt vì sẽ lọc mất lịch sử sessions có trong bản backup)
+      state.ledgerBaseline = { coins: state.coins || 0, totalExp: state.totalExp || 0, at: restoredAt };
+      state.coinLedger = [{ id: makeLedgerId('restore-coin'), kind: 'set', s: state.coins || 0, at: restoredAt }];
+      state.expLedger = [{ id: makeLedgerId('restore-exp'), kind: 'set', s: state.totalExp || 0, at: restoredAt }];
+      LiveTracker.persist(null);
       Stats.invalidate();
       try { persistLocalState(); } catch {}
       restoreStudyUI();
@@ -1882,14 +2099,17 @@ const GistSync = (() => {
       renderWeeklyChart(); renderWeeklySummary();
       renderGoals(); renderDailyBets();
       renderTasks(); renderAchievements(); if (typeof renderTradeTab === 'function') renderTradeTab(); renderStats();
-      await push({ force: true });
+      await push({ force: true, forceBackup: true });
+      succeeded = true;
       setStatus(`Đã khôi phục “${pretty}”`, 'ok');
       showToast(`Đã khôi phục bản sao “${pretty}”`, 'success');
-      await renderBackupList();
     } catch (err) {
       console.warn('restoreBackup error:', err);
       setStatus(`Lỗi khôi phục: ${err.message}`, 'error');
       showToast(`Không thể khôi phục: ${err.message}`, 'error');
+    } finally {
+      _isSyncing = false;
+      drainPending(succeeded);
     }
   }
 
@@ -1901,6 +2121,7 @@ const GistSync = (() => {
     saveSettingsAndSync,
     populateSettingsUI,
     isConfigured,
+    isSyncing: () => _isSyncing,
     getSettings,
     renderBackupList,
     listBackups,
@@ -1920,8 +2141,10 @@ function getCoinMultiplier() {
   return 1 + (state.passiveCoinUpgrades * 0.10);
 }
 
-function addExp(amount, persist = true) {
+function addExp(amount, persist = true, ledgerId = null) {
   if (amount <= 0) return;
+  const recorded = recordExpLedger({ delta: amount, id: ledgerId });
+  if (!recorded) return;
   state.exp += amount;
   state.totalExp += amount;
   // Check level ups
@@ -1941,11 +2164,15 @@ function addExp(amount, persist = true) {
   updateHeaderUI();
 }
 
-function addCoins(amount, persist = true) {
+function addCoins(amount, persist = true, ledgerId = null) {
+  if (!Number.isFinite(amount) || amount === 0) return;
+  const recorded = recordCoinLedger({ delta: amount, id: ledgerId });
+  if (!recorded) return;
   state.coins += amount;
 
   // ── Trừng phạt phá sản: nợ quá -500 Xu ──
   if (state.coins < -500) {
+    recordExpLedger({ setTo: 0, id: makeLedgerId('bankrupt') });
     state.exp = 0;
     state.totalExp = 0;
     state.level = 1;
@@ -2474,13 +2701,14 @@ function onTimerComplete() {
   const earnedExp = chunkMins;
   const earnedCoins = Math.round(chunkMins * getCoinMultiplier());
   if (!existing) {
-    addExp(earnedExp, false);
-    addCoins(earnedCoins, false);
+    addExp(earnedExp, false, `exp-chunk-${s.startTime}`);
+    addCoins(earnedCoins, false, `coin-chunk-${s.startTime}`);
   }
 
   if (!existing && !state.deletedSessions?.[`chunk-${s.startTime}`]) state.sessions.push({
     id: `chunk-${s.startTime}`,
     date: new Date(completedAt).toISOString(),
+    createdAt: new Date(completedAt).toISOString(),
     startTime: s.startTime,
     endTime: completedAt,
     studySegments: getTimerStudySegments(s, completedAt),
@@ -2505,7 +2733,7 @@ function onTimerComplete() {
     let betWinnings = 0;
     if (block.betAmount > 0) {
       betWinnings = block.betAmount * 2;
-      if (!existing) addCoins(betWinnings, false);
+      if (!existing) addCoins(betWinnings, false, `coin-bet-${block.startedAt || s.startTime}`);
     }
 
     const totalEarnedCoins = Math.round(block.completedMins * getCoinMultiplier());
@@ -5346,6 +5574,11 @@ function resetData() {
           state.sessions.forEach(s => { deletedSessions[s.id] = deletedAt; });
           state = createDefaultState();
           state.deletedSessions = deletedSessions;
+          state.resetAt = deletedAt;
+          state.ledgerBaseline = { coins: 0, totalExp: 0, at: deletedAt };
+          state.coinLedger = [{ id: makeLedgerId('reset-coin'), kind: 'set', s: 0, at: deletedAt }];
+          state.expLedger = [{ id: makeLedgerId('reset-exp'), kind: 'set', s: 0, at: deletedAt }];
+          LiveTracker.persist(null);
           saveState();
           updateHeaderUI();
           renderStats();
@@ -5410,7 +5643,8 @@ function saveEditMode() {
       refreshSharedState();
       // ── 1. Coins ──
       const newCoins = parseInt(document.getElementById('edit-coins').value, 10);
-      if (!isNaN(newCoins)) {
+      if (!isNaN(newCoins) && newCoins !== state.coins) {
+        recordCoinLedger({ setTo: newCoins });
         state.coins = newCoins;
       }
 
@@ -5441,9 +5675,11 @@ function saveEditMode() {
           });
           if (delta > 0) {
             // Add a correction session
+            const nowIso = new Date().toISOString();
             state.sessions.push({
               id: Date.now().toString(),
-              date: new Date().toISOString(),
+              date: nowIso,
+              createdAt: nowIso,
               durationMins: delta,
               notes: '[Điều chỉnh bởi chế độ chỉnh sửa]',
               expEarned: 0,
@@ -5517,10 +5753,13 @@ function restoreStudyUI() {
   stopTimerLoop();
   document.getElementById('retrospective-modal').classList.add('hidden');
   if (state.timerSession) resumeActiveSession();
-  else if (state._pendingReward) handlePendingReward();
-  else if (state.activeBlock &&
-           state.activeBlock.completedMins < state.activeBlock.targetMins) showBreakDone();
-  else showStudySetup();
+  else {
+    LiveTracker.persist(null);
+    if (state._pendingReward) handlePendingReward();
+    else if (state.activeBlock &&
+             state.activeBlock.completedMins < state.activeBlock.targetMins) showBreakDone();
+    else showStudySetup();
+  }
 }
 
 function resumeActiveSession() {
@@ -5769,19 +6008,7 @@ function init() {
     });
   });
 
-  // ── Resume session if exists ──
-  if (state.timerSession) {
-    resumeActiveSession();
-  } else if (state._pendingReward) {
-    handlePendingReward();
-  } else if (state.activeBlock && state.activeBlock.completedMins < state.activeBlock.targetMins) {
-    if (!checkSessionTimeLimit()) showBreakDone();
-  } else {
-    if (state.activeBlock) state.activeBlock = null;
-    showStudySetup();
-  }
-
-  // ── Initial renders ──
+  // ── Initial renders (read-only; chờ pull Gist xong mới chạy settlement/timer để không đè state mới) ──
   renderStats();
   renderTradeTab();
   renderSubjectOptions();
@@ -5794,17 +6021,51 @@ function init() {
       btn.textContent = 'Bật';
     }
   }
-
-  // ── Periodic refresh (natural timer completion, 20h limit, daily bets, tasks) ──
-  setInterval(() => {
-    settleElapsedTimer();
-    updateSessionLimitUI();
-    UIFx.onSecond();
-  }, 1000);
-  setInterval(checkDailyBets, 60000);
-  setInterval(checkExpiredTasks, 30000);
   renderDailyBets();
   renderTasks();
+
+  let _runtimeStarted = false;
+  function startRuntimeAfterSync() {
+    if (_runtimeStarted) return;
+    _runtimeStarted = true;
+
+    if (state.timerSession) {
+      resumeActiveSession();
+    } else if (state._pendingReward) {
+      handlePendingReward();
+    } else if (state.activeBlock && state.activeBlock.completedMins < state.activeBlock.targetMins) {
+      if (!checkSessionTimeLimit()) showBreakDone();
+    } else {
+      if (state.activeBlock) state.activeBlock = null;
+      showStudySetup();
+    }
+
+    settleElapsedTimer();
+    checkDailyBets();
+    checkExpiredTasks();
+    renderDailyBets();
+    renderTasks();
+    renderGoals();
+    renderStats();
+    updateHeaderUI();
+    if (typeof renderTradeTab === 'function') renderTradeTab();
+
+    // ── Periodic refresh (bỏ qua tick trong lúc đang sync Gist để tránh race condition) ──
+    setInterval(() => {
+      if (typeof GistSync !== 'undefined' && GistSync.isSyncing()) return;
+      settleElapsedTimer();
+      updateSessionLimitUI();
+      UIFx.onSecond();
+    }, 1000);
+    setInterval(() => {
+      if (typeof GistSync !== 'undefined' && GistSync.isSyncing()) return;
+      checkDailyBets();
+    }, 60000);
+    setInterval(() => {
+      if (typeof GistSync !== 'undefined' && GistSync.isSyncing()) return;
+      checkExpiredTasks();
+    }, 30000);
+  }
 
   // ── Handle resize for chart ──
   window.addEventListener('resize', () => {
@@ -6001,16 +6262,16 @@ function init() {
     });
   }
 
-  // ── Initial Gist pull on startup — run auto-settlements AFTER pulling latest cloud state ──
-  GistSync.syncFromRemote({ silent: true }).finally(() => {
-    settleElapsedTimer();
-    checkDailyBets();
-    checkExpiredTasks();
-    renderDailyBets();
-    renderTasks();
-    renderGoals();
-    if (typeof renderTradeTab === 'function') renderTradeTab();
-  });
+  // ── Initial Gist pull on startup — run auto-settlements & timer ONLY AFTER pulling latest cloud state ──
+  if (GistSync.isConfigured()) {
+    const syncTimeout = setTimeout(startRuntimeAfterSync, 6000);
+    GistSync.syncFromRemote({ silent: true }).finally(() => {
+      clearTimeout(syncTimeout);
+      startRuntimeAfterSync();
+    });
+  } else {
+    GistSync.syncFromRemote({ silent: true }).finally(startRuntimeAfterSync);
+  }
 }
 
 // Start the app
