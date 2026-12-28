@@ -31,15 +31,19 @@ if exist ".git\rebase-apply" rmdir /s /q ".git\rebase-apply"
 if exist ".git\MERGE_HEAD" del /f /q ".git\MERGE_HEAD"
 if exist ".git\CHERRY_PICK_HEAD" del /f /q ".git\CHERRY_PICK_HEAD"
 
-rem Chuyen ve nhanh main an toan (khong bao gio loi detached HEAD hay xoa file code)
-git rev-parse --verify HEAD >nul 2>&1
-if not errorlevel 1 (
-    git branch -f %BRANCH% HEAD
+rem Chi chuyen ve nhanh main khi chua o tren nhanh main (tranh loi cannot force update)
+set "CUR_BRANCH="
+for /f "delims=" %%b in ('git symbolic-ref --short -q HEAD 2^>nul') do set "CUR_BRANCH=%%b"
+if /i not "%CUR_BRANCH%"=="%BRANCH%" (
+    git rev-parse --verify HEAD >nul 2>&1
+    if not errorlevel 1 (
+        git branch -f %BRANCH% HEAD
+        if errorlevel 1 goto :error
+    )
+    git symbolic-ref HEAD refs/heads/%BRANCH%
     if errorlevel 1 goto :error
+    git reset >nul 2>&1
 )
-git symbolic-ref HEAD refs/heads/%BRANCH%
-if errorlevel 1 goto :error
-git reset >nul 2>&1
 
 git config user.name "khanhtruongnguyen"
 git config user.email "khanhtruongbs@gmail.com"

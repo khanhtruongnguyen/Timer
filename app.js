@@ -1444,8 +1444,9 @@ const GistSync = (() => {
   /* ── Core API calls ──────────────────────────────────────────────── */
 
   async function fetchGist(token, gistId) {
-    const res = await fetch(`${API_BASE}/gists/${gistId}`, {
+    const res = await fetch(`${API_BASE}/gists/${gistId}?_t=${Date.now()}`, {
       headers: buildHeaders(token),
+      cache: 'no-store',
     });
     if (!res.ok) throw new Error(`GET gist failed: ${res.status} ${res.statusText}`);
     return res.json();
@@ -1537,7 +1538,10 @@ const GistSync = (() => {
     let content = file.content;
     if (file.truncated) {
       if (!file.raw_url) throw new Error('File Gist bị rút gọn nhưng thiếu đường dẫn bản đầy đủ.');
-      const response = await fetch(file.raw_url, { headers: { Authorization: `Bearer ${token}` } });
+      const response = await fetch(file.raw_url, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
       if (!response.ok) throw new Error(`GET raw gist failed: ${response.status}`);
       content = await response.text();
     }
@@ -1550,16 +1554,16 @@ const GistSync = (() => {
 
   /* ── Push (local → remote) ───────────────────────────────────────── */
 
-  async function push() {
+  async function push({ force = false } = {}) {
     const { token, gistId } = getSettings();
     if (!token || !gistId) return;
-    if (!_initialized) return;  // wait until first pull completed
+    if (!_initialized && !force) return;  // wait until first pull completed
 
-    // Read before writing so this device cannot erase sessions just uploaded by another.
+    // Read before writing so this device cannot erase changes just uploaded by another.
     const current = await fetchGist(token, gistId);
     const remoteState = await readGistState(current, token);
     refreshSharedState();
-    if (remoteState && Object.keys(remoteState).length > 1) {
+    if (!force && remoteState && Object.keys(remoteState).length > 1) {
       state = { ...createDefaultState(), ...mergeStates(state, remoteState) };
       state.deviceId = getDeviceId();
       Stats.invalidate();
@@ -1567,6 +1571,11 @@ const GistSync = (() => {
       restoreStudyUI();
       updateHeaderUI();
       renderStats();
+      renderGoals();
+      renderDailyBets();
+      renderTasks();
+      renderAchievements();
+      if (typeof renderTradeTab === 'function') renderTradeTab();
     }
     const content = JSON.stringify({ ...state, _syncedAt: new Date().toISOString() }, null, 2);
     let usedBackups = false;
@@ -1585,6 +1594,32 @@ const GistSync = (() => {
   }
 
   /* ── Public API ──────────────────────────────────────────────────── */
+
+  async function pushNow({ force = false } = {}) {
+    if (_pushTimer) { clearTimeout(_pushTimer); _pushTimer = null; }
+    const { token, gistId } = getSettings();
+    if (!token || !gistId) { showToast('Chưa cấu hình Gist.', 'warning'); return; }
+    if (_isSyncing) { _pendingPush = true; return; }
+    _isSyncing = true;
+    _pendingPush = false;
+    let succeeded = false;
+    try {
+      setStatus('Đang đẩy dữ liệu…', 'syncing');
+      await push({ force });
+      succeeded = true;
+      const now = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      setStatus(`Đã đồng bộ lúc ${now}`, 'ok');
+      showToast(`Đã đẩy dữ liệu lên Gist lúc ${now}.`, 'success');
+    } catch (err) {
+      _pendingPush = true;
+      console.warn('GistSync pushNow error:', err);
+      setStatus(`Lỗi đẩy: ${err.message}`, 'error');
+      showToast(`Lỗi đẩy lên Gist: ${err.message}`, 'error');
+    } finally {
+      _isSyncing = false;
+      drainPending(succeeded);
+    }
+  }
 
   function debouncedPush() {
     _pendingPush = true;
@@ -1611,7 +1646,7 @@ const GistSync = (() => {
         _isSyncing = false;
         drainPending(succeeded);
       }
-    }, 2000); // 2-second debounce
+    }, 600); // push nhanh để giảm lệch khi chuyển máy
   }
 
   // Pull from remote, then MERGE into local state.
@@ -1837,7 +1872,9 @@ const GistSync = (() => {
       if (!f || !f.content) throw new Error('Không tìm thấy file backup');
       const parsed = JSON.parse(f.content);
       delete parsed._syncedAt;
+      const prevTs = Date.parse(state.updatedAt || '') || 0;
       state = { ...createDefaultState(), ...parsed, deviceId: getDeviceId() };
+      state.updatedAt = new Date(Math.max(Date.now(), prevTs + 1)).toISOString();
       Stats.invalidate();
       try { persistLocalState(); } catch {}
       restoreStudyUI();
@@ -1845,10 +1882,10 @@ const GistSync = (() => {
       renderWeeklyChart(); renderWeeklySummary();
       renderGoals(); renderDailyBets();
       renderTasks(); renderAchievements(); if (typeof renderTradeTab === 'function') renderTradeTab(); renderStats();
+      await push({ force: true });
       setStatus(`Đã khôi phục “${pretty}”`, 'ok');
       showToast(`Đã khôi phục bản sao “${pretty}”`, 'success');
       await renderBackupList();
-      try { debouncedPush(); } catch {}
     } catch (err) {
       console.warn('restoreBackup error:', err);
       setStatus(`Lỗi khôi phục: ${err.message}`, 'error');
@@ -1858,6 +1895,7 @@ const GistSync = (() => {
 
   return {
     debouncedPush,
+    pushNow,
     syncFromRemote,
     createNewGist,
     saveSettingsAndSync,
@@ -2893,6 +2931,7 @@ function resolveGoal(contractId, success) {
 
 function checkMissedDailyPayments() {
   const todayStr = formatDateInput(new Date());
+  let changed = false;
   state.contracts.forEach(contract => {
     if (contract.status !== 'active' || contract.paymentType !== 'daily') return;
     const start = new Date(contract.startDate);
@@ -2902,7 +2941,7 @@ function checkMissedDailyPayments() {
       const dateStr = formatDateInput(check);
       if (dateStr >= contract.startDate && dateStr < todayStr && !contract.dailyPayments[dateStr]) {
         const penalty = Math.round(contract.totalStake * contract.lossMult);
-        addCoins(-penalty);
+        addCoins(-penalty, false);
         contract.status = 'failed';
         contract.resolution = {
           type: 'failed',
@@ -2911,12 +2950,13 @@ function checkMissedDailyPayments() {
           reason: `Bỏ lỡ check-in ngày ${dateStr}`
         };
         showToast(`Mục tiêu "${contract.name}" thất bại — bỏ lỡ ngày ${dateStr}.`, 'error');
+        changed = true;
         break;
       }
       check.setDate(check.getDate() + 1);
     }
   });
-  saveState();
+  if (changed) saveState();
 }
 
 function renderGoals() {
@@ -5763,8 +5803,6 @@ function init() {
   }, 1000);
   setInterval(checkDailyBets, 60000);
   setInterval(checkExpiredTasks, 30000);
-  checkDailyBets();
-  checkExpiredTasks();
   renderDailyBets();
   renderTasks();
 
@@ -5773,13 +5811,13 @@ function init() {
     renderStats();
   });
 
-  // ── Visibility change: re-sync timer + pull from Gist ──
-  document.addEventListener('visibilitychange', () => {
+  // ── Visibility change: pull latest from Gist FIRST before settling bets/tasks ──
+  document.addEventListener('visibilitychange', async () => {
     if (!document.hidden) {
-      settleElapsedTimer();
       if (GistSync.isConfigured()) {
-        GistSync.syncFromRemote({ silent: true });
+        await GistSync.syncFromRemote({ silent: true });
       }
+      settleElapsedTimer();
       if (state.timerSession) {
         const remaining = getRemainingMs();
         if (remaining <= 0 && !state.timerSession.isPaused) {
@@ -5822,10 +5860,7 @@ function init() {
     await GistSync.syncFromRemote();
   });
   document.getElementById('btn-push-now').addEventListener('click', async () => {
-    const { token, gistId } = GistSync.getSettings();
-    if (!token || !gistId) { showToast('Chưa cấu hình Gist.', 'warning'); return; }
-    GistSync.debouncedPush();
-    showToast('Đang đẩy dữ liệu lên Gist…', 'info');
+    await GistSync.pushNow();
   });
   document.getElementById('btn-refresh-backups').addEventListener('click', async () => {
     const { token, gistId } = GistSync.getSettings();
@@ -5966,8 +6001,16 @@ function init() {
     });
   }
 
-  // ── Initial Gist pull on startup ──
-  GistSync.syncFromRemote({ silent: true });
+  // ── Initial Gist pull on startup — run auto-settlements AFTER pulling latest cloud state ──
+  GistSync.syncFromRemote({ silent: true }).finally(() => {
+    settleElapsedTimer();
+    checkDailyBets();
+    checkExpiredTasks();
+    renderDailyBets();
+    renderTasks();
+    renderGoals();
+    if (typeof renderTradeTab === 'function') renderTradeTab();
+  });
 }
 
 // Start the app
